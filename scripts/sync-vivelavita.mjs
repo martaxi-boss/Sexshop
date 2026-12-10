@@ -23,8 +23,7 @@ function subtype(category,path){
   if(category==='anal')return s.includes('próstata')?'prostata':s.includes('plug')?'plugs':s.includes('vibradores anais')?'vibradores-anais':'brinquedos-anais';
   if(category==='masturbadores')return 'masturbadores';
   if(category==='aneis')return 'aneis';
-  if(category==='casais')return 'vibradores-casais';
-  if(category==='jogos-acessorios')return 'kits';
+  if(category==='casais')return s.includes('jogos eróticos')?'jogos-casais':s.includes('kit')?'conjuntos-casais':'vibradores-casais';
   if(category==='feromonas')return 'perfumes';
   if(category==='massagem')return s.includes('vela')?'velas':'oleos';
   if(category==='bem-estar')return s.includes('preservativo')?'higiene':s.includes('lubrificante')?'lubrificantes':'cosmetica';

@@ -6,7 +6,7 @@ const config: NextConfig={
   typedRoutes:false,
   images:{formats:["image/webp"],unoptimized:true},
   async redirects(){
-    return [{source:"/categoria/bdsm",destination:"/categoria/jogos-acessorios",permanent:true}];
+    return [{source:"/categoria/bdsm",destination:"/catalogo",permanent:true},{source:"/categoria/jogos-acessorios",destination:"/categoria/casais",permanent:true}];
   },
   async headers(){
     return [{source:"/:path*",headers:[

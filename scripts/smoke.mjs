@@ -9,7 +9,6 @@ const routes = [
   ["/categoria/masturbadores","Masturbadores"],
   ["/categoria/aneis","Anéis Penianos"],
   ["/categoria/casais","Brinquedos a Dois"],
-  ["/categoria/jogos-acessorios","Kits &amp; Acessórios"],
   ["/categoria/anal","Prazer Anal"],
   ["/categoria/bem-estar","Lubrificantes"],
   ["/guias","Descobrir é natural"],
@@ -53,9 +52,12 @@ for(const slug of ["para-ela","para-ele","para-casais"]){
 }
 console.log("PASS three removed selection routes return 404");
 const retiredBdsm=await fetch(base+"/categoria/bdsm",{redirect:"manual"});
-assert.equal(retiredBdsm.status,308,"Retired BDSM category redirects permanently to Kits");
-assert.equal(new URL(retiredBdsm.headers.get("location"),base).pathname,"/categoria/jogos-acessorios");
-console.log("PASS retired BDSM category redirects to Kits");
+assert.equal(retiredBdsm.status,308,"Retired BDSM category redirects permanently to catalog");
+assert.equal(new URL(retiredBdsm.headers.get("location"),base).pathname,"/catalogo");
+const retiredKits=await fetch(base+"/categoria/jogos-acessorios",{redirect:"manual"});
+assert.equal(retiredKits.status,308);
+assert.equal(new URL(retiredKits.headers.get("location"),base).pathname,"/categoria/casais");
+console.log("PASS retired categories redirect");
 const r404=await fetch(base+"/categorias/nao-existe");
 assert.equal(r404.status,404);
 console.log("PASS 404 invalid route");

@@ -7,7 +7,7 @@ import {setTimeout as delay} from "node:timers/promises";
 import {curatedProducts} from "./diversual-ptpt.mjs";
 
 // Public editorial fixtures only. Never reads or copies the private supplier feed.
-const products=[...curatedProducts.entries()].filter(([,p])=>!p.hidden).map(([id,p])=>({
+const products=[...curatedProducts.entries()].filter(([,p])=>!p.hidden&&p.categories[0]!=='jogos-acessorios').map(([id,p])=>({
   ...p,id,image:"/icon.svg",affiliateUrl:"https://www.awin1.com/pclick.php?p="+id+"&a=3157353&m=37722",
   price:10,currency:"EUR",inStock:true,brand:"Diversual"
 }));
