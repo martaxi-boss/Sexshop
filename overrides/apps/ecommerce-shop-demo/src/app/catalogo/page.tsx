@@ -6,7 +6,7 @@ import Catalogue from "@/components/sevelora-catalogue";
 import {getCatalog} from "@/lib/sevelora-catalog-server";
 import {categories} from "@/lib/sevelora-data";
 import Link from "next/link";
-const baseMetadata:Metadata={alternates:{canonical:"/catalogo"},title:"Sex Shop · Catálogo",description:"Escolhe brinquedos sexuais por categoria e função: vibradores, sugadores, masturbadores, BDSM, produtos íntimos e acessórios."};
+const baseMetadata:Metadata={alternates:{canonical:"/catalogo"},title:"Sex Shop · Catálogo",description:"Escolhe brinquedos sexuais por categoria e função: vibradores, sugadores, masturbadores, brinquedos a dois e cuidados íntimos."};
 type Search = {categoria?:string;q?:string;tipo?:string;pagina?:string};
 export async function generateMetadata({searchParams}:{searchParams:Promise<Search>}):Promise<Metadata>{
  const p=await searchParams,page=pageNumber(p.pagina);

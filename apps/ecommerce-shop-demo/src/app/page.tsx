@@ -4,7 +4,7 @@ import {productCategories} from "@/lib/sevelora-data";
 import {matchesCategory} from "@/lib/sevelora-products";
 import {ProductCard} from "@/components/sevelora-product-card";
 
-export const metadata={alternates:{canonical:"/"}};
+export const metadata={alternates:{canonical:"/"},openGraph:{type:"website" as const,locale:"pt_PT",siteName:"Sevelora",url:"/"}};
 
 export default async function Home(){
  const catalog=await getCatalog();
@@ -12,6 +12,7 @@ export default async function Home(){
  const featured=available.slice(0,4);
  const shown=productCategories.filter(c=>!catalog.products.length||catalog.products.some(p=>matchesCategory(p,c.slug)));
  return <>
+  <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({"@context":"https://schema.org","@type":"Organization",name:"Sevelora",url:"https://sevelora.eu/",logo:"https://sevelora.eu/brand/sevelora-mark.svg"})}}/>
   <section className="retail-hero"><div className="shell retail-hero-inner"><div className="retail-copy">
     <span className="retail-eyebrow">SEX SHOP ONLINE · PORTUGAL · +18</span>
     <h1>O TEU PRAZER.<br/><strong>AS TUAS REGRAS<span>.</span></strong></h1>
