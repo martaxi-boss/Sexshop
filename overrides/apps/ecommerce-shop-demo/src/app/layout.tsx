@@ -3,10 +3,11 @@ import Link from "next/link";
 import {categories} from "@/lib/sevelora-data";
 import {getCatalog} from "@/lib/sevelora-catalog-server";
 import {matchesCategory} from "@/lib/sevelora-products";
+import {social,homeDescription} from "@/lib/sevelora-seo";
 import "./sevelora.css";
 const canonical=process.env.NEXT_PUBLIC_SITE_URL??"https://sevelora.eu";
 const launch=process.env.NEXT_PUBLIC_LAUNCH==="true";
-export const metadata:Metadata={metadataBase:new URL(canonical),title:{default:"Sex Shop Online em Portugal | Sevelora",template:"%s | Sevelora"},description:"Sex shop para adultos em Portugal. Explora vibradores, sugadores, masturbadores, brinquedos a dois e cuidados íntimos.",applicationName:"Sevelora",openGraph:{type:"website",locale:"pt_PT",siteName:"Sevelora"},robots:{index:launch,follow:launch},referrer:"strict-origin-when-cross-origin"};
+export const metadata:Metadata={metadataBase:new URL(canonical),title:{default:"Sex Shop Online em Portugal | Sevelora",template:"%s | Sevelora"},description:homeDescription,applicationName:"Sevelora",...social("Sex Shop Online em Portugal | Sevelora",homeDescription,"/"),robots:{index:launch,follow:launch},referrer:"strict-origin-when-cross-origin"};
 export const viewport:Viewport={width:"device-width",initialScale:1,themeColor:"#280a1c"};
 const navSlugs=["estimuladores","anal","masturbadores","bem-estar"];
 export default async function RootLayout({children}:Readonly<{children:React.ReactNode}>){

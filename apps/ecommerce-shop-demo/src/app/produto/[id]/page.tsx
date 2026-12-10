@@ -4,15 +4,21 @@ import {notFound} from "next/navigation";
 import {getCatalog} from "@/lib/sevelora-catalog-server";
 import {categoryBySlug,subcategoryLabels} from "@/lib/sevelora-data";
 import {euro} from "@/lib/sevelora-products";
+import {social,productDescription,breadcrumbs,productData,safeJsonLd} from "@/lib/sevelora-seo";
 export async function generateMetadata({params}:{params:Promise<{id:string}>}):Promise<Metadata>{
  const {id}=await params;const c=await getCatalog(),p=c.products.find(p=>p.id===id);
- return {alternates:{canonical:"/produto/"+encodeURIComponent(id)},title:p?p.name+" · Sevelora":"Produto Sevelora",description:p?.description};
+ const path="/produto/"+encodeURIComponent(id);
+ if(!p)return {alternates:{canonical:path},title:"Produto Sevelora",robots:{index:false,follow:true}};
+ const title=p.name+" · Sevelora",description=productDescription(p);
+ return {alternates:{canonical:path},title,description,...social(title,description,path)};
 }
 export default async function ProductPage({params}:{params:Promise<{id:string}>}){
  const {id}=await params;const catalog=await getCatalog();const p=catalog.products.find(p=>p.id===id);if(!p)notFound();
  const partner=catalog.merchantId==='vivelavita'?'ViveLaVita':'Diversual';
  const cats=p.categories.map(categoryBySlug).filter(x=>x!==undefined);
- return <><div className="breadcrumb shell"><Link href="/">Início</Link><span>/</span><Link href="/catalogo">Catálogo</Link><span>/</span><strong>{p.name}</strong></div>
+ const trail=[{name:"Início",path:"/"},{name:"Catálogo",path:"/catalogo"},{name:p.name,path:"/produto/"+encodeURIComponent(p.id)}];
+ const product=productData(p,partner);
+ return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbs(trail))}}/>{product&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(product)}}/>}<div className="breadcrumb shell"><Link href="/">Início</Link><span>/</span><Link href="/catalogo">Catálogo</Link><span>/</span><strong>{p.name}</strong></div>
  <section className="shell product-detail"><div className="detail-image"><img src={p.image} alt={p.name} width="600" height="600"/></div><div>
  <span className="eyebrow">{partner.toLocaleUpperCase('pt-PT')} · LINK DE AFILIADO</span><h1>{p.name}</h1>
  <p className="product-price">{p.price!==null?euro(p.price):"Consultar preço na loja"}</p>

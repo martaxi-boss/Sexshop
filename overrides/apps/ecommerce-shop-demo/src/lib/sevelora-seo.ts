@@ -1,0 +1,27 @@
+import type {Metadata} from "next";
+import type {Product} from "./sevelora-products";
+export const siteUrl=(process.env.NEXT_PUBLIC_SITE_URL??"https://sevelora.eu").replace(/\/$/,"");
+const image={url:siteUrl+"/share-image",width:1200,height:630,alt:"Sevelora"};
+const clean=(value:string)=>value.replace(/\s+/g," ").trim();
+export const homeDescription="Sex shop para adultos em Portugal. Explora vibradores, sugadores, masturbadores, brinquedos a dois e cuidados íntimos.";
+export function social(title:string,description:string,path:string):Pick<Metadata,"openGraph"|"twitter">{
+  const fullTitle=title==="Sex Shop Online em Portugal | Sevelora"?title:title+" | Sevelora";
+  return {openGraph:{type:"website",locale:"pt_PT",siteName:"Sevelora",url:siteUrl+path,title:fullTitle,description,images:[image]},twitter:{card:"summary_large_image",title:fullTitle,description,images:[image.url]}};
+}
+export function productDescription(p:Product){
+  const name=clean(p.name),description=clean(p.description||"");
+  const prefix=name+". ",available=Math.max(0,156-prefix.length);
+  const excerpt=description && !description.toLocaleLowerCase("pt-PT").startsWith(name.toLocaleLowerCase("pt-PT")) && available>=24?description.slice(0,available).replace(/\s+\S*$/,"").trim():"";
+  return prefix+(excerpt||"Ficha informativa: características, preço e disponibilidade no catálogo do parceiro.");
+}
+export function breadcrumbs(items:ReadonlyArray<{name:string;path:string}>){
+  return {"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:items.map((item,i)=>({"@type":"ListItem",position:i+1,name:item.name,item:siteUrl+item.path}))};
+}
+export function safeJsonLd(value:unknown){
+  return JSON.stringify(value).replace(/</g,"\\u003c");
+}
+export function productData(p:Product,partner:string){
+  const path="/produto/"+encodeURIComponent(p.id);
+  if(p.price===null||p.currency!=="EUR"||!Number.isFinite(p.price)||p.price<0||!/^https:\/\//i.test(p.affiliateUrl))return null;
+  return {"@context":"https://schema.org","@type":"Product",name:p.name,description:p.description||productDescription(p),sku:p.id,url:siteUrl+path,...(p.image&&/^https:\/\//i.test(p.image)?{image:p.image}:{}),...(p.brand?{brand:{"@type":"Brand",name:p.brand}}:{}),hasAdultConsideration:"https://schema.org/SexualContentConsideration",offers:{"@type":"Offer",url:p.affiliateUrl,price:p.price,priceCurrency:p.currency,availability:p.inStock?"https://schema.org/InStock":"https://schema.org/OutOfStock",seller:{"@type":"Organization",name:partner}}};
+}

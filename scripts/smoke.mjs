@@ -19,6 +19,10 @@ for (const [path,needle] of routes) {
   const response = await fetch(base+path,{redirect:"manual"});
   assert.equal(response.status,200,"GET "+path+": "+response.status);
   const html=await response.text();
+  assert.match(html,/property="og:image" content="[^"]+\/share-image"/,"Missing share image: "+path);
+  assert.match(html,/property="og:url" content="https?:\/\/[^"]+"/,"Missing OG URL: "+path);
+  assert.ok(html.includes('type="application/ld+json"'),"Missing structured data: "+path);
+  if(launch)assert.match(response.headers.get("strict-transport-security")??"",/max-age=31536000/,"Missing HSTS: "+path);
   assert.ok(html.includes(needle),"Missing content in "+path+": "+needle);
   assert.ok(!html.includes("DemoShop Nuvi"),"Old brand leaked in "+path);
   assert.ok(!html.includes("Secure checkout"),"Checkout leaked in "+path);
@@ -77,3 +81,11 @@ if(launch){
  assert.ok(robots.includes(siteUrl+"/sitemap.txt"),"Missing alternative text sitemap declaration");
 }else assert.ok(robots.includes("Disallow: /"),"Staging robots must disallow indexing");
 console.log("PASS robots and sitemap launch="+launch);
+
+const share=await fetch(base+"/share-image");
+assert.equal(share.status,200);
+assert.match(share.headers.get("content-type")??"",/^image\/png/);
+const png=Buffer.from(await share.arrayBuffer());
+assert.equal(png.readUInt32BE(16),1200);
+assert.equal(png.readUInt32BE(20),630);
+console.log("PASS share image PNG, 1200x630 and metadata");

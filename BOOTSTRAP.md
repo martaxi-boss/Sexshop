@@ -91,3 +91,7 @@ Construir uma SEX SHOP portuguesa para adultos +18, com apresentação comercial
 - Manter exclusivamente sevelora.eu e o redirecionamento de www.sevelora.eu. Bloquear o hostname retirado na VPS para impedir que caia noutro virtual host.
 - Retirar a renovação do certificado antigo após desativar HTTPS nesse hostname. O registo sexy-shop foi eliminado na conta DuckDNS autenticada; os restantes quatro registos foram preservados. Renovação antiga desativada e acesso HTTP 410/TLS rejeitado confirmados no run VPS 44554020362.
 - Não retirar o domínio de teste do comparador: é outro projeto.
+
+## SEO técnico — 10/12/2026
+- Metadados sociais e descrições específicos por página, imagem de marca PNG neutra, dados estruturados de navegação e HSTS apenas em produção. O catálogo de afiliação não tem checkout próprio: não inventar avaliações, ofertas, preços, dados do vendedor nem elegibilidade para Merchant Center. Os dados Product/Offer usam exclusivamente os valores publicados pelo parceiro; a classificação de artigos adultos mantém-se explícita no markup.
+- Core Web Vitals deve ser medido em laboratório e confirmado com dados reais (Search Console/CrUX); um teste de sitemap não comprova indexação nem aprovação das métricas. Preservar catálogo, identidade, links, credenciais e rollback.
