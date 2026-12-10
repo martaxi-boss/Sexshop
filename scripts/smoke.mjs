@@ -89,3 +89,29 @@ const png=Buffer.from(await share.arrayBuffer());
 assert.equal(png.readUInt32BE(16),1200);
 assert.equal(png.readUInt32BE(20),630);
 console.log("PASS share image PNG, 1200x630 and metadata");
+
+const independentPath="/categoria/vitalidade-sexual";
+const independent=await fetch(base+independentPath,{redirect:"manual"});
+assert.equal(independent.status,200);
+const independentHtml=await independent.text();
+assert.ok(independentHtml.includes("Vitalidade Sexual")&&independentHtml.includes("Em breve"));
+assert.match(independentHtml,/name="robots" content="[^"]*noindex/);
+assert.ok(!independentHtml.includes('rel="sponsored nofollow noopener"'));
+assert.ok(!independentHtml.includes('"@type":"Product"'));
+assert.ok(!independentHtml.includes('"@type":"Offer"'));
+assert.ok(independentHtml.includes('/categorias/vitalidade-sexual.webp'));
+for(const path of ["/","/catalogo"]){
+ const html=await (await fetch(base+path)).text();
+ assert.ok(html.includes('href="'+independentPath+'"'),"Independent category link missing: "+path);
+}
+const categoryImage=await fetch(base+"/categorias/vitalidade-sexual.webp");
+assert.equal(categoryImage.status,200);
+assert.match(categoryImage.headers.get("content-type")??"",/^image\/webp/);
+const categoryBytes=Buffer.from(await categoryImage.arrayBuffer());
+assert.equal(categoryBytes.subarray(0,4).toString(),"RIFF");
+assert.equal(categoryBytes.subarray(8,12).toString(),"WEBP");
+assert.equal(categoryBytes.length,3808);
+for(const path of ["/sitemap.xml","/sitemap.txt"]){
+ assert.ok(!(await (await fetch(base+path)).text()).includes(independentPath),"Unfinished category must stay out of sitemap");
+}
+console.log("INDEPENDENT_CATEGORY=PASS placeholder, local image, no product offers, noindex, sitemap excluded");

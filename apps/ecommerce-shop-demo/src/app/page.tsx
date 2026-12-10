@@ -4,6 +4,7 @@ import {getCatalog} from "@/lib/sevelora-catalog-server";
 import {productCategories} from "@/lib/sevelora-data";
 import {matchesCategory} from "@/lib/sevelora-products";
 import {ProductCard} from "@/components/sevelora-product-card";
+import {IndependentCategoryCard} from "@/components/sevelora-independent-category";
 
 export const metadata={alternates:{canonical:"/"},...social("Sex Shop Online em Portugal | Sevelora",homeDescription,"/")};
 
@@ -43,6 +44,7 @@ export default async function Home(){
         </div>
       </Link>;
     })}
+    <IndependentCategoryCard/>
     </div>
   </section>
 

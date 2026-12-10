@@ -6,6 +6,7 @@ import Catalogue from "@/components/sevelora-catalogue";
 import {getCatalog} from "@/lib/sevelora-catalog-server";
 import {categories} from "@/lib/sevelora-data";
 import Link from "next/link";
+import {independentCategory} from "@/lib/sevelora-independent-category";
 import {social,breadcrumbs,safeJsonLd} from "@/lib/sevelora-seo";
 const catalogDescription="Escolhe brinquedos sexuais por categoria e função: vibradores, sugadores, masturbadores, brinquedos a dois e cuidados íntimos.";
 type Search = {categoria?:string;q?:string;tipo?:string;pagina?:string};
@@ -25,5 +26,5 @@ export default async function CatalogoPage({searchParams}:{searchParams:Promise<
  const fold=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-PT");
  const count=catalog.products.filter(product=>matchesCategory(product,category)&&(!type||product.subcategories.includes(type))&&(!query||fold([product.name,product.description,product.brand].join(" ")).includes(fold(query.trim())))).length;
  if(page>1&&(page-1)*pageSize>=count)notFound();
- return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbs([{name:"Início",path:"/"},{name:"Catálogo",path:"/catalogo"}]))}}/><div className="breadcrumb shell"><Link href="/">Início</Link><span>/</span><strong>Sex Shop · Catálogo</strong></div><Catalogue catalog={catalog} initialCategory={category} initialQuery={query} initialType={type} initialPage={page} key={[category,query,type,page].join(":")}/></>;
+ return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbs([{name:"Início",path:"/"},{name:"Catálogo",path:"/catalogo"}]))}}/><div className="breadcrumb shell"><Link href="/">Início</Link><span>/</span><strong>Sex Shop · Catálogo</strong></div><nav className="shell retail-subnav" aria-label="Categoria independente em preparação"><Link href={independentCategory.path}>{independentCategory.name} · Em breve ↗</Link></nav><Catalogue catalog={catalog} initialCategory={category} initialQuery={query} initialType={type} initialPage={page} key={[category,query,type,page].join(":")}/></>;
 }
