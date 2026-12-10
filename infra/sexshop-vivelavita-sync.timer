@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Sevelora ViveLaVita catalog each morning
+
+[Timer]
+OnCalendar=*-*-* 08:40:00 Europe/Madrid
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

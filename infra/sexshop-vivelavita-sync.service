@@ -1,0 +1,20 @@
+[Unit]
+Description=Sevelora ViveLaVita catalog synchronization
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/srv/projects/Sexshop
+ExecStart=/srv/projects/Sexshop/runtimes/node26/node /srv/projects/Sexshop/scripts/sync-vivelavita.mjs
+Environment=VIVELAVITA_URL_FILE=/srv/projects/Sexshop/.private/vivelavita-feed-url
+Environment=VIVELAVITA_CATALOG_PATH=/srv/projects/Sexshop/data/vivelavita-catalog.json
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/projects/Sexshop/data
+UMask=0027
+TimeoutStartSec=120
