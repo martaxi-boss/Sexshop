@@ -11,7 +11,7 @@ Estado: preparação de código e seleção técnica. A produção permanece no 
 
 ## Corte controlado na VPS
 
-1. Instalar a URL pessoal no ficheiro privado acima através de um canal de segredo; não a passar como argumento de shell, input de workflow ou commit.
+1. Instalar a URL pessoal no ficheiro privado acima com `install-vivelavita-secret.mjs` e o envelope cifrado para a chave pública gerada pelo preflight da VPS. O link em claro não entra em argumentos de shell, inputs de workflow ou commits. Eliminar a chave de transferência privada depois da instalação validada.
 2. Executar a sincronização uma vez e validar o JSON: `merchantId=vivelavita`, `feedId=pt-top2000`, até 300 produtos, links afiliados HTTPS e preços EUR.
 3. Rever editorialmente os 300 IDs e os respetivos nomes, descrições, fotografias e categorias. Corrigir a seleção antes de publicar.
 4. No workflow de deploy por SHA fixo da VPS, configurar `CATALOG_SOURCE=vivelavita` no build e no serviço Node, preservar o release anterior e publicar o novo SHA testado.
