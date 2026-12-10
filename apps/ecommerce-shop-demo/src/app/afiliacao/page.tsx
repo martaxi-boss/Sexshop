@@ -1,4 +1,5 @@
 import Link from "next/link";
+export const metadata={alternates:{canonical:"/afiliacao"},title:"Transparência e afiliação"};
 
 export default function Afiliacao(){const vive=process.env.CATALOG_SOURCE==='vivelavita';const partner=vive?'ViveLaVita':'Diversual';return <div className="shell info-page">
   <span className="eyebrow">TRANSPARÊNCIA</span><h1>Como funciona<br/><em>a Sevelora.</em></h1>
