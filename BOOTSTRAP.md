@@ -7,6 +7,10 @@
 - A ligação de descarga diária contém uma chave pessoal. Guardá-la só em configuração privada da VPS, nunca no repositório, logs ou páginas. A sincronização ViveLaVita escreve um catálogo separado e preserva o anterior em caso de falha.
 - O Action de produção publicou o SHA `42d428985a5f6e1e5d81571aa7d73ec649e5c2eb`, validou pré-visualização e domínio público, ativou `sexshop-vivelavita-sync.timer` e desativou o timer Diversual. A seleção inicial técnica usa textos do fornecedor; a revisão editorial PT-PT dos nomes, descrições e fotografias continua pendente e não se deve declarar aprovação comercial final.
 
+## Correção de categorias — 10/12/2026
+- O proprietário eliminou «Kits & Acessórios» da montra ViveLaVita. Os nove artigos foram revistos individualmente: 9023910, 9011926, 9011864, 9005445, 9009062, 10992 e 9011385 em Brinquedos a Dois; 9030548 e 9026122 em Anéis Penianos.
+- O site usa nove categorias ativas. O endereço antigo `/categoria/jogos-acessorios` redireciona permanentemente para `/categoria/casais`; `/categoria/bdsm` redireciona para `/catalogo`. As regras históricas abaixo sobre Kits & Acessórios descrevem o catálogo Diversual preservado para rollback e não devem voltar à montra atual.
+
 ## Pedido do proprietário
 Construir uma SEX SHOP portuguesa para adultos +18, com apresentação comercial forte como a Cupido Shop (https://www.cupidosshop.com/pt/) e navegação/categorias profundas como a Afrodisia (https://www.afrodisia.pt/), sem copiar a identidade, as imagens nem os textos dessas lojas. Reutilizar o repositório MIT DemoShop Nuvi (https://github.com/sajanv88/nextjs-ecommerce-shop-demo) somente como base técnica. Não transformar a Sevelora numa montra abstrata ou genérica de wellness.
 

@@ -19,3 +19,21 @@ Estado: catálogo ViveLaVita em produção desde 10/12/2026, publicado pelo Acti
 6. Reverter o SHA e `CATALOG_SOURCE` para a configuração anterior se os checks de produção falharem. Não apagar o catálogo Diversual até terminar a janela de rollback.
 
 O arquivo CSV recebido é uma fotografia de um dia. Uma importação dessa cópia não substitui a validação do feed diário na VPS.
+
+## Correção de categorias — 10/12/2026
+
+O proprietário retirou a categoria Kits & Acessórios. A seleção de 300 artigos conserva os nove IDs:
+
+| ID | Produto | Categoria atual |
+| --- | --- | --- |
+| 9023910 | Conjunto de bala e acessórios | Brinquedos a Dois |
+| 9011926 | Conjunto Onyx+ e Pearl2+ | Brinquedos a Dois |
+| 9011864 | Conjunto Titan e Cliona | Brinquedos a Dois |
+| 9005445 | Conjunto de presente Je Joue | Brinquedos a Dois |
+| 9009062 | Dado de posições | Brinquedos a Dois |
+| 10992 | Conjunto de brinquedos | Brinquedos a Dois |
+| 9011385 | Jogo de cartas | Brinquedos a Dois |
+| 9030548 | Anel vibratório com gel | Anéis Penianos |
+| 9026122 | Anel vibratório com gel | Anéis Penianos |
+
+A navegação e o sitemap deixam de listar Kits & Acessórios. O endereço anterior redireciona para Brinquedos a Dois. A curadoria antiga Diversual mantém-se isolada para rollback do release anterior.
