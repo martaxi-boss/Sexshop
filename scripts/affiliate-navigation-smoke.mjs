@@ -17,8 +17,8 @@ for (const [sourcePath,mirrorPath] of files){
     console.log('PASS '+label+' '+(label==='source'?sourcePath:mirrorPath)+' [same tab, affiliate preserved]');
   }
 }
-const importer=await readFile('scripts/sync-diversual.mjs','utf8');
-assert.match(importer,/link\.searchParams\.get\('a'\)!=='3157353'/);
-assert.match(importer,/link\.searchParams\.get\('m'\)!=='37722'/);
-assert.match(importer,/link\.pathname!=='\/pclick\.php'/);
+const importer=await readFile('scripts/sync-vivelavita.mjs','utf8');
+assert.ok(importer.includes("u.hostname!=='www.vivelavita.com'"));
+assert.ok(importer.includes("link.searchParams.get('af')!=='WBOCBOLI'"));
+assert.ok(importer.includes("link.searchParams.get('utm_campaign')!=='feed'"));
 console.log('AFFILIATE_BROWSER_NAVIGATION_STATIC_PASS');

@@ -4,10 +4,9 @@ import { connection } from 'next/server';
 import type { ProductCatalog } from './sevelora-products';
 export async function getCatalog():Promise<ProductCatalog>{
   await connection();
-  const vivelavita=process.env.CATALOG_SOURCE==='vivelavita';
-  const merchantId=vivelavita?'vivelavita':'37722';
-  const feedId=vivelavita?'pt-top2000':'78949';
-  const path=vivelavita?(process.env.VIVELAVITA_CATALOG_PATH||'/srv/projects/Sexshop/data/vivelavita-catalog.json'):(process.env.CATALOG_PATH||'/srv/projects/Sexshop/data/catalog.json');
+  const merchantId='vivelavita';
+  const feedId='pt-top2000';
+  const path=process.env.VIVELAVITA_CATALOG_PATH||'/srv/projects/Sexshop/data/vivelavita-catalog.json';
   const empty:ProductCatalog={version:1,merchantId,feedId,updatedAt:null,suppressedPrices:0,products:[],stale:true};
   try{
     const c=JSON.parse(await readFile(/* turbopackIgnore: true */ path,'utf8')) as ProductCatalog;

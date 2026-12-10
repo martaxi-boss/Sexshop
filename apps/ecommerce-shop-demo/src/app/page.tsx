@@ -51,7 +51,7 @@ export default async function Home(){
   <section className="retail-featured"><div className="shell retail-section">
     <div className="retail-section-head"><div><h2>Em destaque</h2><p>Uma pequena seleção do catálogo disponível.</p></div><Link href="/catalogo">Ver todos os produtos ↗</Link></div>
     {featured.length?<div className="real-product-grid retail-featured-grid">{featured.map(p=><ProductCard key={p.id} product={p}/>)}</div>:<div className="retail-no-products">O catálogo está em atualização. Mostramos apenas artigos de parceiros autorizados.</div>}
-    <p className="catalog-disclaimer">Os preços, portes e disponibilidade finais são confirmados na {catalog.merchantId==='vivelavita'?'ViveLaVita':'Diversual'}. Os links são de afiliado.</p>
+    <p className="catalog-disclaimer">Os preços, portes e disponibilidade finais são confirmados na ViveLaVita. Os links são de afiliado.</p>
   </div></section>
 
   <section className="shell retail-help" aria-labelledby="help-title">

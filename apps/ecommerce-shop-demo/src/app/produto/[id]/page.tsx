@@ -14,7 +14,7 @@ export async function generateMetadata({params}:{params:Promise<{id:string}>}):P
 }
 export default async function ProductPage({params}:{params:Promise<{id:string}>}){
  const {id}=await params;const catalog=await getCatalog();const p=catalog.products.find(p=>p.id===id);if(!p)notFound();
- const partner=catalog.merchantId==='vivelavita'?'ViveLaVita':'Diversual';
+ const partner='ViveLaVita';
  const cats=p.categories.map(categoryBySlug).filter(x=>x!==undefined);
  const trail=[{name:"Início",path:"/"},{name:"Catálogo",path:"/catalogo"},{name:p.name,path:"/produto/"+encodeURIComponent(p.id)}];
  const product=productData(p,partner);

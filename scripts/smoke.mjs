@@ -32,7 +32,7 @@ for (const [path,needle] of routes) {
   assert.equal(/noindex/i.test(robotsMeta),!launch,"Unexpected indexing policy: "+path);
   assert.ok(html.includes('href="'+siteUrl+(path==="/"?"/":path)+'"') || (path==="/"&&html.includes('href="'+siteUrl+'"')),"Missing production canonical: "+path);
   if(path==="/"){
-    for(const snippet of ["NA NOSSA MONTRA","DIVERSUAL / AFILIADO","retail-showcase","retail-trust"]){
+    for(const snippet of ["NA NOSSA MONTRA","retail-showcase","retail-trust"]){
       assert.ok(!html.includes(snippet),"Crossed-out homepage module remains: "+snippet);
     }
     assert.ok(html.includes("Ver categorias"),"Hero category button should remain");

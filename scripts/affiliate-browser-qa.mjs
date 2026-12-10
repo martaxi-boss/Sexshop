@@ -6,7 +6,7 @@ const require=createRequire(import.meta.url);
 const playwright=require(process.env.PLAYWRIGHT_MODULE);
 const origin=process.env.SEVELORA_COMPAT_ORIGIN;
 assert.ok(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin||''),'Use local isolated test server');
-const productId='34454438089';
+const productId='165763';
 const profiles=[
  {name:'desktop',viewport:{width:1366,height:900}},
  {name:'mobile',viewport:{width:390,height:844},hasTouch:true}
@@ -21,10 +21,10 @@ for(const engine of ['chromium','firefox','webkit']){
    const page=await context.newPage();
    const errors=[];
    page.on('pageerror',error=>errors.push(error.message));
-   await page.route('https://www.awin1.com/**',route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><title>Simulacao de parceiro</title><h1>LINK_DE_COMPRA_INTERCEPTADO</h1>'}));
+   await page.route('https://www.vivelavita.com/pt/**',route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><title>Simulacao de parceiro</title><h1>LINK_DE_COMPRA_INTERCEPTADO</h1>'}));
    for(const [path,selector] of [
-    ['/catalogo','.real-product-card .product-card-actions a[href*="awin1.com/pclick.php"]'],
-    ['/produto/'+productId,'.product-detail a[href*="awin1.com/pclick.php"]']
+    ['/catalogo','.real-product-card .product-card-actions a[href*="vivelavita.com/pt/fixture-"]'],
+    ['/produto/'+productId,'.product-detail a[href*="vivelavita.com/pt/fixture-"]']
    ]){
     const response=await page.goto(origin+path,{waitUntil:'domcontentloaded',timeout:30000});
     assert.equal(response.status(),200,engine+' '+profile.name+' GET '+path);
@@ -35,11 +35,10 @@ for(const engine of ['chromium','firefox','webkit']){
     const rel=await link.getAttribute('rel');
     const url=new URL(href);
     assert.equal(url.protocol,'https:');
-    assert.equal(url.hostname,'www.awin1.com');
-    assert.equal(url.pathname,'/pclick.php');
-    assert.equal(url.searchParams.get('a'),'3157353');
-    assert.equal(url.searchParams.get('m'),'37722');
-    assert.equal(url.searchParams.get('p'),productId);
+    assert.equal(url.hostname,'www.vivelavita.com');
+    assert.equal(url.pathname,'/pt/fixture-'+productId);
+    assert.equal(url.searchParams.get('af'),'WBOCBOLI');
+    assert.equal(url.searchParams.get('utm_campaign'),'feed');
     assert.ok(!target||target==='_self','must open in same tab, not popup');
     assert.ok(rel.includes('sponsored')&&rel.includes('nofollow'),'affiliate disclosure kept');
     if(profile.name==='mobile'&&path==='/catalogo'){
@@ -48,14 +47,14 @@ for(const engine of ['chromium','firefox','webkit']){
     }
     if(path==='/catalogo')await page.screenshot({path:'qa/'+engine+'-'+profile.name+'-catalog.png'});
     await Promise.all([
-     page.waitForURL(url=>url.hostname==='www.awin1.com',{timeout:15000}),
+     page.waitForURL(url=>url.hostname==='www.vivelavita.com',{timeout:15000}),
      link.click({timeout:15000})
     ]);
     assert.equal(context.pages().length,1,'affiliate navigation must keep one page');
     assert.ok((await page.locator('body').innerText()).includes('LINK_DE_COMPRA_INTERCEPTADO'),'intercepted destination should be shown');
     assert.deepEqual(errors,[],engine+' '+profile.name+' runtime errors');
     passes++;
-    console.log('PASS '+engine+' '+profile.name+' '+path+' same-tab Awin link [redirect mocked; no external click]');
+    console.log('PASS '+engine+' '+profile.name+' '+path+' same-tab ViveLaVita link [redirect mocked; no external click]');
    }
    await context.close();
   }

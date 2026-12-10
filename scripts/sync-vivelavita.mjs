@@ -1,7 +1,7 @@
 import {readFile, writeFile, mkdir, rename} from 'node:fs/promises';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {parseCsv} from './sync-diversual.mjs';
+import {parseCsv} from './parse-csv.mjs';
 import selection from './vivelavita-selection.json' with {type:'json'};
 
 const required=['id','item_group_id','gtin','title','description','brand','product_type','price','sale_price','currency','availability','link','image_link'];
