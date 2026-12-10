@@ -12,7 +12,7 @@ cookies, pixels externos ou dependências Python adicionais.
   Google, Meta, outros motores, referências internas e origem desconhecida.
 - Robôs reconhecidos e ensaios marcados são excluídos dos pedidos de páginas.
 - Não são pessoas únicas nem clientes confirmados. As referências podem ser
-  omitidas ou falsificadas. Os cliques afiliados e vendas continuam na Awin.
+  omitidas ou falsificadas. Os cliques afiliados e vendas são contabilizados pelo programa do parceiro atual.
 - O JSON derivado não contém IP, user agent, referência integral, pesquisa ou
   identificadores de produtos. Os logs operacionais Nginx mantêm as permissões
   restritas e a rotação existente do servidor.

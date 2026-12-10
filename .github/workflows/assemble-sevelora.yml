@@ -45,6 +45,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - name: Validar catalogo e integracao editorial
         run: |
+          node scripts/check-source-mirror.mjs
           node scripts/vivelavita-catalog-test.mjs
           node scripts/affiliate-navigation-smoke.mjs
       - name: Instalar dependencias isoladas do projeto

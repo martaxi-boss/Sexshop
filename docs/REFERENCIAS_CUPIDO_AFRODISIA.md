@@ -4,7 +4,7 @@
 
 Analise de conteudo das paginas publicas abaixo (consultadas atraves de resultados web em 16-11-2026).
 Nao e auditoria de performance, acessibilidade, experiencia visual por screenshot ou testes completos em browser.
-Estes sites sao **referencias de UX/estrutura**, nao fornecedores confirmados da Awin.
+Estes sites sao **referencias de UX/estrutura**, nao fornecedores da Sevelora.
 
 - [Cupido Shop Portugal](https://www.cupidosshop.com/pt/)
 - [Cupido — pagina editorial sobre sex shop](https://www.cupidosshop.com/pt/content/Sex-Shop-Online/)
@@ -45,12 +45,12 @@ Base tecnica: [DemoShop Nuvi](https://github.com/sajanv88/nextjs-ecommerce-shop-
 
 **Ficha de produto**
 - Nome, marca, imagens autorizadas, caracteristicas, materiais, cuidados, variantes.
-- CTA unico "Ver na loja parceira" apontando ao link Awin aprovado, com aviso de afiliacao.
+- CTA unico "Ver na loja parceira" apontando ao link do parceiro aprovado, com aviso de afiliacao.
 - Explicar que preco, pagamento, prazos, envio e devolucoes sao os indicados pelo vendedor.
 - Contagem de cliques sem recolher dados pessoais desnecessarios.
 
 **Modelo de negocios**
-- Catalogo com 2-3 parceiros, conforme admissao e autorizacao de feeds na Awin.
+- Catalogo com um unico parceiro, ViveLaVita.
 - Sem carrinho nem checkout, sem registo de cliente e sem pagamentos no website.
 - Sem importar fotos ou descricoes da Cupido/Afrodisia sem licenca.
 - Nao prometer envio em 24h, portes gratuitos ou embalagens discretas de forma geral.
@@ -72,7 +72,7 @@ INPI e dominios; pedir avaliacao especializada se necessario.
 - [ ] Confirmar compatibilidade de dependencias, licencas do tema e imagens.
 - [ ] Importar DemoShop Nuvi de forma auditada, respeitando a licenca MIT.
 - [ ] Adaptar codigo e construir site de afiliacao sem checkout.
-- [ ] Obter autorizacoes Awin e feed de produtos, rever termos de uso.
+- [ ] Confirmar autorizacao, feed e termos de uso do parceiro atual.
 - [ ] Rever marca "Sevelora" antes de encomendar dominio, registar ou promover.
 - [ ] Compilar, testar e publicar no DuckDNS com HTTPS e smoke test browser real.
 - [ ] Sem mexer no Low Cost Europa; executaveis e dependencias na pasta Sexshop.

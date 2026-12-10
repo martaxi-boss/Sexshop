@@ -3,6 +3,8 @@ import {normalizeVivelavita} from './sync-vivelavita.mjs';
 import {fixtureRows} from './vivelavita-fixture.mjs';
 import {parseCsv} from './parse-csv.mjs';
 
+import {catalogHealth} from './check-vivelavita-health.mjs';
+
 const rows=fixtureRows();
 const catalog=normalizeVivelavita(rows);
 assert.equal(catalog.products.length,300);
@@ -22,4 +24,7 @@ assert.equal(normalizeVivelavita(reduced).products.length,250);
 assert.throws(()=>normalizeVivelavita(rows.map((r,i)=>i<101?{...r,availability:'out of stock'}:r)),/selection_unavailable/);
 assert.deepEqual(parseCsv('id,title\r\n1,"A, B"\r\n2,"C ""D"""\r\n'),[{id:'1',title:'A, B'},{id:'2',title:'C "D"'}]);
 assert.throws(()=>parseCsv('id,title\n1,"bad'),/unterminated_csv/);
+assert.equal(catalogHealth(catalog).products,300);
+assert.equal(catalogHealth(normalizeVivelavita(reduced)).products,250);
+assert.throws(()=>catalogHealth(catalog,Date.parse(catalog.updatedAt)+37*3600000),/catalog_freshness/);
 console.log('VIVELAVITA_CATALOG_TEST=PASS');

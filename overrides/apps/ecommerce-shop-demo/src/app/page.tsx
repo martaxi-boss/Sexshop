@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import {social,homeDescription,safeJsonLd} from "@/lib/sevelora-seo";
 import {getCatalog} from "@/lib/sevelora-catalog-server";
 import {productCategories} from "@/lib/sevelora-data";
@@ -36,7 +37,7 @@ export default async function Home(){
       const preview=found.find(p=>p.id===preferred)||found.find(p=>p.id===fallback)||found.find(p=>p.inStock)||found[0];
       return <Link key={c.slug} href={"/categoria/"+c.slug} className="retail-photo-card" aria-label={c.name+", "+found.length+" artigos"}>
         <div className={"retail-photo-panel retail-photo-panel-"+c.tone}>
-          {preview?<img src={preview.image} alt={preview.name} loading={i<2?"eager":"lazy"} decoding="async" width="320" height="280"/>:<span className="retail-photo-empty" aria-hidden="true">✦</span>}
+          {preview?(/^https:\/\/www\.vivelavita\.com\/data\/productos\//i.test(preview.image)?<Image src={preview.image} alt={preview.name} loading={i<2?"eager":"lazy"} fetchPriority={i===0?"high":"auto"} decoding="async" width={320} height={280} sizes="(max-width: 700px) 45vw, (max-width: 950px) 30vw, 240px"/>:<img src={preview.image} alt={preview.name} loading={i<2?"eager":"lazy"} decoding="async" width="320" height="280"/>):<span className="retail-photo-empty" aria-hidden="true">✦</span>}
         </div>
         <div className="retail-photo-details">
           <h3>{c.name}</h3>

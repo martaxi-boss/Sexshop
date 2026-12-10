@@ -1,8 +1,9 @@
 import 'server-only';
 import { readFile } from 'node:fs/promises';
 import { connection } from 'next/server';
+import { cache } from 'react';
 import type { ProductCatalog } from './sevelora-products';
-export async function getCatalog():Promise<ProductCatalog>{
+export const getCatalog=cache(async function():Promise<ProductCatalog>{
   await connection();
   const merchantId='vivelavita';
   const feedId='pt-top2000';
@@ -14,4 +15,4 @@ export async function getCatalog():Promise<ProductCatalog>{
     const age=Date.now()-Date.parse(c.updatedAt);const stale=!Number.isFinite(age)||age>72*3600*1000||age< -300000;
     return {...c,stale,products:stale?[]:c.products};
   }catch{return empty;}
-}
+});
