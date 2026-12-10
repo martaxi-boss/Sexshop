@@ -27,7 +27,7 @@ export default async function Home(){
       <Link href="/catalogo">Ver catálogo completo ↗</Link>
     </div>
     <div className="retail-categories retail-category-gallery">
-    {shown.map(c=>{
+    {shown.map((c,i)=>{
       const found=catalog.products.filter(p=>matchesCategory(p,c.slug));
       const ids="coverIds" in c?c.coverIds:[];
       const preferred=ids.find(id=>found.some(p=>p.id===id&&p.inStock));
@@ -35,7 +35,7 @@ export default async function Home(){
       const preview=found.find(p=>p.id===preferred)||found.find(p=>p.id===fallback)||found.find(p=>p.inStock)||found[0];
       return <Link key={c.slug} href={"/categoria/"+c.slug} className="retail-photo-card" aria-label={c.name+", "+found.length+" artigos"}>
         <div className={"retail-photo-panel retail-photo-panel-"+c.tone}>
-          {preview?<img src={preview.image} alt={preview.name} loading="eager" decoding="async" width="320" height="280"/>:<span className="retail-photo-empty" aria-hidden="true">✦</span>}
+          {preview?<img src={preview.image} alt={preview.name} loading={i<2?"eager":"lazy"} decoding="async" width="320" height="280"/>:<span className="retail-photo-empty" aria-hidden="true">✦</span>}
         </div>
         <div className="retail-photo-details">
           <h3>{c.name}</h3>
@@ -48,7 +48,7 @@ export default async function Home(){
 
   <section className="retail-featured"><div className="shell retail-section">
     <div className="retail-section-head"><div><h2>Em destaque</h2><p>Uma pequena seleção do catálogo disponível.</p></div><Link href="/catalogo">Ver todos os produtos ↗</Link></div>
-    {featured.length?<div className="real-product-grid retail-featured-grid">{featured.map(p=><ProductCard key={p.id} product={p} priority/>)}</div>:<div className="retail-no-products">O catálogo está em atualização. Mostramos apenas artigos de parceiros autorizados.</div>}
+    {featured.length?<div className="real-product-grid retail-featured-grid">{featured.map(p=><ProductCard key={p.id} product={p}/>)}</div>:<div className="retail-no-products">O catálogo está em atualização. Mostramos apenas artigos de parceiros autorizados.</div>}
     <p className="catalog-disclaimer">Os preços, portes e disponibilidade finais são confirmados na {catalog.merchantId==='vivelavita'?'ViveLaVita':'Diversual'}. Os links são de afiliado.</p>
   </div></section>
 

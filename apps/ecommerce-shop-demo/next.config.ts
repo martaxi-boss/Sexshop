@@ -4,7 +4,7 @@ const config: NextConfig={
   poweredByHeader:false,
   reactStrictMode:true,
   typedRoutes:false,
-  images:{formats:["image/webp"],unoptimized:true},
+  images:{formats:["image/webp"],remotePatterns:[{protocol:"https",hostname:"www.vivelavita.com",port:"",pathname:"/data/productos/**"}],minimumCacheTTL:3600,maximumRedirects:0,dangerouslyAllowLocalIP:false},
   async redirects(){
     return [{source:"/categoria/bdsm",destination:"/catalogo",permanent:true},{source:"/categoria/jogos-acessorios",destination:"/categoria/casais",permanent:true}];
   },
