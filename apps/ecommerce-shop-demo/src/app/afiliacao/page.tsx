@@ -1,3 +1,11 @@
 import Link from "next/link";
-export const metadata={alternates:{canonical:"/afiliacao"},title:"Transparência e afiliação"};
-export default function Afiliacao(){return <div className="shell info-page"><span className="eyebrow">TRANSPARÊNCIA</span><h1>Como funciona<br/><em>a Sevelora.</em></h1><p>Este é um projeto de catálogo editorial e marketing de afiliação destinado a adultos. Os botões «Ver na Diversual» encaminham para a Diversual através de links de afiliado da Awin.</p><p>Se uma compra elegível for realizada depois do encaminhamento, a Sevelora poderá receber uma comissão do parceiro, sem representar necessariamente um custo adicional para o comprador.</p><p>Os preços, a disponibilidade, o transporte, o pagamento, as devoluções e o atendimento pós-venda pertencem à loja parceira. Confirma sempre os termos finais antes de comprar.</p><p>A parceria Diversual ES está ativa. O catálogo é atualizado automaticamente e contém a seleção disponibilizada pelo fornecedor à Awin, não a totalidade da loja. Quando a moeda do preço não está confirmada em euros, mostramos «Preço na loja». A informação final é sempre a apresentada pela Diversual.</p><p>Em caso de ativação de métricas ou cookies, publicaremos a informação necessária antes de iniciar recolhas não essenciais.</p><Link className="button button-outline" href="/">Voltar à página inicial ↗</Link></div>}
+
+export default function Afiliacao(){const vive=process.env.CATALOG_SOURCE==='vivelavita';const partner=vive?'ViveLaVita':'Diversual';return <div className="shell info-page">
+  <span className="eyebrow">TRANSPARÊNCIA</span><h1>Como funciona<br/><em>a Sevelora.</em></h1>
+  <p>Este é um catálogo editorial e de afiliação destinado a maiores de 18 anos. Os botões «Ver na loja» encaminham para a {partner} através de links de afiliado.</p>
+  <p>Se uma compra elegível for realizada depois do encaminhamento, a Sevelora poderá receber uma comissão. O preço final é o apresentado pela {partner}.</p>
+  <p>Preços, disponibilidade, transporte, pagamento, devoluções e apoio após a venda pertencem à loja parceira. Confirma sempre as condições finais antes de comprar.</p>
+  <p>O catálogo contém uma seleção dos produtos disponibilizados pela {partner}. Os preços e a disponibilidade são atualizados periodicamente; se não for possível confirmar uma atualização recente, os produtos deixam de ser apresentados.</p>
+  <p>Em caso de ativação de métricas ou cookies, publicaremos a informação necessária antes de iniciar recolhas não essenciais.</p>
+  <Link className="button button-outline" href="/">Voltar à página inicial ↗</Link>
+</div>}

@@ -1,6 +1,12 @@
 # BOOTSTRAP — SEVELORA SEX SHOP
 18/11/2026 — Contrato de implementação e aceite. Este documento é a fonte de verdade para design e arquitetura.
 
+## Decisão comercial — 10/12/2026
+- O proprietário decidiu substituir o catálogo Diversual pelo catálogo de afiliados ViveLaVita, conservando a integração antiga apenas como via de rollback até à publicação controlada.
+- Foi recebido um CSV português Top 2.000 com 2.000 produtos e links afiliados já identificados. A montra continua limitada a 300 artigos; a seleção explícita está em `scripts/vivelavita-selection.json`.
+- A ligação de descarga diária contém uma chave pessoal. Guardá-la só em configuração privada da VPS, nunca no repositório, logs ou páginas. A sincronização ViveLaVita escreve um catálogo separado e preserva o anterior em caso de falha.
+- A ativação em produção exige o primeiro catálogo válido, o segredo instalado privadamente, o timer diário verificado e deploy por SHA fixo com rollback. Até lá, a variável `CATALOG_SOURCE` mantém a montra antiga. A seleção inicial técnica requer revisão editorial dos nomes e descrições do fornecedor antes de ser considerada publicação aprovada.
+
 ## Pedido do proprietário
 Construir uma SEX SHOP portuguesa para adultos +18, com apresentação comercial forte como a Cupido Shop (https://www.cupidosshop.com/pt/) e navegação/categorias profundas como a Afrodisia (https://www.afrodisia.pt/), sem copiar a identidade, as imagens nem os textos dessas lojas. Reutilizar o repositório MIT DemoShop Nuvi (https://github.com/sajanv88/nextjs-ecommerce-shop-demo) somente como base técnica. Não transformar a Sevelora numa montra abstrata ou genérica de wellness.
 
