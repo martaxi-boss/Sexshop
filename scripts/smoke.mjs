@@ -68,7 +68,8 @@ console.log("PASS 404 invalid route");
 const robots=await (await fetch(base+"/robots.txt")).text();
 if(launch){
  assert.ok(robots.includes("Allow: /")&&!robots.split("\n").some(line=>line.trim()==="Disallow: /"),"Production robots must allow indexing");
- assert.ok(robots.includes(siteUrl+"/sitemap.xml"),"Missing production sitemap declaration");
+ assert.ok(robots.includes(siteUrl+"/sitemap-search.xml"),"Missing accepted production sitemap declaration");
+ assert.ok(!robots.includes("Sitemap: "+siteUrl+"/sitemap.xml"),"Retired sitemap declaration remains");
  const xml=await (await fetch(base+"/sitemap.xml")).text();
  assert.ok(xml.includes(siteUrl+"/catalogo"),"Sitemap lacks canonical routes");
  assert.ok(!xml.includes("duckdns.org"),"Staging domain in production sitemap");

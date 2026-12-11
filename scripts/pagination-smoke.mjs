@@ -70,7 +70,8 @@ try{
   assert.equal(txtHead.status,200);assert.equal(await txtHead.text(),"");
   assert.equal((await fetch(base+"/sitemap.txt",{method:"POST"})).status,405);
   const robots=await (await fetch(base+"/robots.txt")).text();
-  for(const extension of ["xml","txt"])assert.ok(robots.includes("Sitemap: "+origin+"/sitemap."+extension));
+  for(const path of ["sitemap-search.xml","sitemap.txt"])assert.ok(robots.includes("Sitemap: "+origin+"/"+path));
+  assert.ok(!robots.includes("Sitemap: "+origin+"/sitemap.xml"));
   console.log("SITEMAP_XML_TXT_PARITY=PASS urls="+txtUrls.length);
   for(const category of new Set(products.map(p=>p.categories[0])))
     await crawl("/categoria/"+category,products.filter(p=>p.categories.includes(category)));
