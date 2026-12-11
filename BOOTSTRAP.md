@@ -10,3 +10,5 @@
 - Higiene: inventário antes de apagar; preservar release ativo, rollback válido ViveLaVita, dados atuais, certificados, métricas e credenciais atuais. Fornecedores retirados não podem permanecer no código ativo, automações, fixtures, dados ou serviços.
 - Indexação técnica não comprova indexação real Google: validar Search Console e CrUX. Revisão editorial PT-PT por artigo e confirmação de comissões/atribuição comercial continuam necessárias.
 - Não alterar a categoria independente nem introduzir artigos regulados sem verificar classificação, fornecedor e autorizações aplicáveis.
+
+- Compatibilidade Safari/WebKit: navegar entre documentos com ligações HTML nativas, sem pré-carregamentos RSC, preservando a CSP com nonce e a navegação no mesmo separador. A pesquisa usa campo de texto com teclado de pesquisa e botão explícito Limpar pesquisa. Validar também apagar por teclado e transição real de subcategoria. Browser QA separado por motor, Chromium usa Chrome instalado no runner; Firefox e WebKit com downloads limitados e Node 24 para Playwright. Não confundir testes isolados com publicação efetiva.

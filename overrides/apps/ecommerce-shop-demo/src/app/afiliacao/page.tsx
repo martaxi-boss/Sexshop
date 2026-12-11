@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {social,breadcrumbs,safeJsonLd} from "@/lib/sevelora-seo";
 const title="Transparência e afiliação";
 const description="Informação sobre os links de afiliado da Sevelora, comissões, preços, pagamentos e responsabilidades da loja parceira.";
@@ -11,5 +10,5 @@ export default function Afiliacao(){const partner='ViveLaVita';return <div class
   <p>Preços, disponibilidade, transporte, pagamento, devoluções e apoio após a venda pertencem à loja parceira. Confirma sempre as condições finais antes de comprar.</p>
   <p>O catálogo contém uma seleção dos produtos disponibilizados pela {partner}. Os preços e a disponibilidade são atualizados periodicamente; se não for possível confirmar uma atualização recente, os produtos deixam de ser apresentados.</p>
   <p>Em caso de ativação de métricas ou cookies, publicaremos a informação necessária antes de iniciar recolhas não essenciais.</p>
-  <Link className="button button-outline" href="/">Voltar à página inicial ↗</Link>
+  <a className="button button-outline" href="/">Voltar à página inicial ↗</a>
 </div>}

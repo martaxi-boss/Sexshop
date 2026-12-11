@@ -719,3 +719,6 @@ body,main{background:var(--sevelora-bg);color:var(--sevelora-ink)}
 .header .brand small{font-size:7px;line-height:1.15;letter-spacing:.16em;margin-top:7px}
 @media(max-width:700px){.header .brand{font-size:21px;gap:8px}.header .brand-mark{flex-basis:32px;width:32px;height:32px}.header .brand small{font-size:6.5px;letter-spacing:.13em;margin-top:6px}}
 @media(max-width:360px){.header .brand{font-size:19px;gap:7px}.header .brand-mark{flex-basis:30px;width:30px;height:30px}.header .brand small{font-size:6px}}
+
+/* Native, accessible search reset; no dependence on Safari's search-field clear event. */
+.catalog-clear-search{flex:none;min-height:44px;padding:8px 12px;border:1px solid #a36c88;border-radius:6px;background:#2a0c20;color:#fff0f6;cursor:pointer;font:inherit;font-size:12px}.catalog-clear-search:focus-visible{outline:2px solid #ffb9d8;outline-offset:3px}.searchbox:focus-within{outline:2px solid #ffb9d8;outline-offset:2px}@media(max-width:700px){.catalog-toolbar{flex-wrap:wrap}.catalog-clear-search{min-height:40px}}

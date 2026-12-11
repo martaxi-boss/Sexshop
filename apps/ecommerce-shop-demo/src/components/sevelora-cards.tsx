@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { collections } from "@/lib/sevelora-data";
 
 export function DecorativeArt({type}: {type:string}) {
@@ -18,8 +17,8 @@ export function DecorativeArt({type}: {type:string}) {
 
 type Item = (typeof collections)[number];
 export function CollectionCard({item,index}: {item:Item,index:number}) {
-  return <Link href={`/categoria/${item.category}`} className="collection-card" aria-label={`Explorar ${item.name}`}>
+  return <a href={`/categoria/${item.category}`} className="collection-card" aria-label={`Explorar ${item.name}`}>
     <div className={`collection-visual tone-${item.tone}`}><DecorativeArt type={item.symbol}/><span className="collection-chip">SELEÇÃO {String(index+1).padStart(2,"0")}</span></div>
     <div className="collection-body"><span className="collection-type">{item.categoryName}</span><h3>{item.name}</h3><p>{item.subtitle}</p><span className="collection-cta">Ver seleção <span aria-hidden="true">↗</span></span></div>
-  </Link>;
+  </a>;
 }

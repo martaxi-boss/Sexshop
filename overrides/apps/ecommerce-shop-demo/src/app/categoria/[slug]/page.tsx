@@ -1,5 +1,4 @@
 import type {Metadata} from "next";
-import Link from "next/link";
 import {catalogueHref,pageNumber,pageSize} from "@/lib/sevelora-pagination";
 import {notFound} from "next/navigation";
 import Catalogue from "@/components/sevelora-catalogue";
@@ -22,8 +21,8 @@ export default async function CategoryPage({params,searchParams}:{params:Promise
  const page=pageNumber((await searchParams).pagina);
  if(page>1&&(page-1)*pageSize>=matching.length)notFound();
  const suggestions=c.filters.filter(f=>matching.some(p=>(p.subcategories||[]).includes(f.type)));
- return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbs([{name:"Início",path:"/"},{name:"Catálogo",path:"/catalogo"},{name:c.name,path:"/categoria/"+slug}]))}}/><div className="breadcrumb shell"><Link href="/">Início</Link><span>/</span><Link href="/catalogo">Catálogo</Link><span>/</span><strong>{c.name}</strong></div>
+ return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbs([{name:"Início",path:"/"},{name:"Catálogo",path:"/catalogo"},{name:c.name,path:"/categoria/"+slug}]))}}/><div className="breadcrumb shell"><a href="/">Início</a><span>/</span><a href="/catalogo">Catálogo</a><span>/</span><strong>{c.name}</strong></div>
  <section className="retail-category-hero"><div className="shell"><div><span>SEX SHOP / CATEGORIAS</span><h1>{c.name}<em>.</em></h1><p>{c.line}</p></div><div className="retail-count"><strong>{matching.length}</strong><span>{matching.length===1?"ARTIGO NO CATÁLOGO":"ARTIGOS NO CATÁLOGO"}</span></div></div></section>
- {suggestions.length>0&&<nav className="shell retail-subnav" aria-label={"Explorar "+c.name}><strong>POR TIPO:</strong>{suggestions.map(f=><Link key={f.type} href={"/catalogo?categoria="+encodeURIComponent(slug)+"&tipo="+encodeURIComponent(f.type)}>{f.label} ({matching.filter(p=>(p.subcategories||[]).includes(f.type)).length}) ↗</Link>)}</nav>}
+ {suggestions.length>0&&<nav className="shell retail-subnav" aria-label={"Explorar "+c.name}><strong>POR TIPO:</strong>{suggestions.map(f=><a key={f.type} href={"/catalogo?categoria="+encodeURIComponent(slug)+"&tipo="+encodeURIComponent(f.type)}>{f.label} ({matching.filter(p=>(p.subcategories||[]).includes(f.type)).length}) ↗</a>)}</nav>}
  <Catalogue catalog={catalog} initialCategory={slug} initialPage={page} key={slug+":"+page}/></>;
 }

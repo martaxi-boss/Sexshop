@@ -13,15 +13,44 @@ const profiles=[
 ];
 await mkdir('qa',{recursive:true});
 let passes=0;
-for(const engine of ['chromium','firefox','webkit']){
- const browser=await playwright[engine].launch({headless:true});
+const engines=process.env.QA_ENGINE?[process.env.QA_ENGINE]:['chromium','firefox','webkit'];
+for(const engine of engines){
+ assert.ok(['chromium','firefox','webkit'].includes(engine));
+ const browser=await playwright[engine].launch({headless:true,...(engine==='chromium'&&process.env.QA_CHROME_CHANNEL?{channel:process.env.QA_CHROME_CHANNEL}:{})});
  try{
   for(const profile of profiles){
    const context=await browser.newContext({locale:'pt-PT',viewport:profile.viewport,hasTouch:!!profile.hasTouch});
    const page=await context.newPage();
    const errors=[];
+   const unexpectedMerchantRequests=[];
    page.on('pageerror',error=>errors.push(error.message));
+   page.on('response',r=>{if(r.url().startsWith(origin)&&r.status()>=500)errors.push('HTTP '+r.status()+' '+new URL(r.url()).pathname);});
+   page.on('request',req=>{if(req.url().includes('www.vivelavita.com')&&!req.url().includes('/pt/fixture-'))unexpectedMerchantRequests.push(req.url());});
    await page.route('https://www.vivelavita.com/pt/**',route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><title>Simulacao de parceiro</title><h1>LINK_DE_COMPRA_INTERCEPTADO</h1>'}));
+   // Exercise actual navigation and both keyboard and explicit search reset.
+   await page.goto(origin+'/catalogo',{waitUntil:'domcontentloaded'});
+   const input=page.getByRole('textbox',{name:'Pesquisar produtos'});
+   await input.fill('qa-sem-resultados-999999');
+   await page.locator('.no-results').waitFor({state:'visible',timeout:15000});
+   await input.press('End');
+   await input.press('ControlOrMeta+a');
+   await input.press('Backspace');
+   await page.locator('.real-product-card').first().waitFor({state:'visible',timeout:15000});
+   assert.equal(await input.inputValue(),'');
+   await input.fill('qa-sem-resultados-999999');
+   await page.locator('.no-results').waitFor({state:'visible',timeout:15000});
+   await page.getByRole('button',{name:'Limpar pesquisa'}).click();
+   await page.locator('.real-product-card').first().waitFor({state:'visible',timeout:15000});
+   assert.equal(await input.inputValue(),'');
+   await page.goto(origin+'/categoria/estimuladores',{waitUntil:'domcontentloaded'});
+   const filter=page.locator('.retail-subnav a[href*="tipo="]').first();
+   await filter.waitFor({state:'visible'});
+   const href=await filter.getAttribute('href');
+   assert.ok(href.startsWith('/catalogo?'));
+   await Promise.all([page.waitForURL(u=>u.pathname==='/catalogo'&&u.searchParams.has('tipo'),{timeout:15000}),filter.click()]);
+   await page.locator('.real-product-card').first().waitFor({state:'visible',timeout:15000});
+   assert.equal(new URL(page.url()).origin,origin);
+   console.log('SEARCH_AND_CATEGORY_NAVIGATION=PASS '+engine+' '+profile.name);
    for(const [path,selector] of [
     ['/catalogo','.real-product-card .product-card-actions a[href*="vivelavita.com/pt/fixture-"]'],
     ['/produto/'+productId,'.product-detail a[href*="vivelavita.com/pt/fixture-"]']
@@ -53,6 +82,7 @@ for(const engine of ['chromium','firefox','webkit']){
     assert.equal(context.pages().length,1,'affiliate navigation must keep one page');
     assert.ok((await page.locator('body').innerText()).includes('LINK_DE_COMPRA_INTERCEPTADO'),'intercepted destination should be shown');
     assert.deepEqual(errors,[],engine+' '+profile.name+' runtime errors');
+    assert.deepEqual(unexpectedMerchantRequests,[],'No live merchant traffic');
     passes++;
     console.log('PASS '+engine+' '+profile.name+' '+path+' same-tab ViveLaVita link [redirect mocked; no external click]');
    }
@@ -60,5 +90,5 @@ for(const engine of ['chromium','firefox','webkit']){
   }
  }finally{await browser.close()}
 }
-assert.equal(passes,12);
-console.log('CROSS_BROWSER_AFFILIATE_QA_PASS=12/12');
+assert.equal(passes,engines.length*4);
+console.log('CROSS_BROWSER_AFFILIATE_QA_PASS='+passes+'/'+(engines.length*4));

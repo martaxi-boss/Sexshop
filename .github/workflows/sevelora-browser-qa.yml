@@ -10,12 +10,18 @@ permissions:
   contents: read
 jobs:
   browser:
+    name: ${{ matrix.engine }} isolated navigation and search
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 18
     env:
       NEXT_PUBLIC_SITE_URL: https://sevelora.eu
       NEXT_PUBLIC_LAUNCH: 'true'
       SEVELORA_COMPAT_ORIGIN: http://127.0.0.1:3013
+      QA_ENGINE: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,16 +34,36 @@ jobs:
           node-version: '26'
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir apps/ecommerce-shop-demo build
-      - name: Test three browser engines with synthetic catalog
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install only the required test engine (Node 24)
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/pw" playwright@1.58.2
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+          if test "$QA_ENGINE" = chromium; then
+            google-chrome --version
+            echo QA_CHROME_CHANNEL=chrome >> "$GITHUB_ENV"
+          else
+            timeout 360 "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps "$QA_ENGINE"
+          fi
+      - name: Test synthetic catalog without merchant clicks
+        run: |
+          set -euo pipefail
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/pw/node_modules/playwright"
           export VIVELAVITA_CATALOG_PATH="$RUNNER_TEMP/fixture.json"
           node scripts/vivelavita-fixture.mjs "$VIVELAVITA_CATALOG_PATH"
           pnpm --dir apps/ecommerce-shop-demo exec next start --port 3013 --hostname 127.0.0.1 >"$RUNNER_TEMP/next.log" 2>&1 &
           child=$!
           trap 'kill "$child" 2>/dev/null || true' EXIT
-          for i in $(seq 1 60); do curl -fsS "$SEVELORA_COMPAT_ORIGIN/robots.txt" >/dev/null && break; sleep 1; done
+          ready=0
+          for i in $(seq 1 60); do if curl -fsS "$SEVELORA_COMPAT_ORIGIN/robots.txt" >/dev/null; then ready=1; break; fi; sleep 1; done
+          test "$ready" = 1
           node scripts/affiliate-browser-qa.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-browser-${{ matrix.engine }}
+          path: qa/
+          if-no-files-found: warn
+          retention-days: 7
