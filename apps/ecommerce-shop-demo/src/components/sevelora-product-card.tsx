@@ -1,13 +1,14 @@
-import Image from "next/image";
+import Image,{getImageProps} from "next/image";
 import type {Product} from "@/lib/sevelora-products";
 import {euro} from "@/lib/sevelora-products";
 
-export function ProductCard({product:p,priority=false,eager=false}:{product:Product;priority?:boolean;eager?:boolean}){
+export function ProductCard({product:p,priority=false,eager=false,staticImage=false}:{product:Product;priority?:boolean;eager?:boolean;staticImage?:boolean}){
  const loading=priority||eager?"eager":"lazy";
  const optimize=/^https:\/\/www\.vivelavita\.com\/data\/productos\//i.test(p.image);
+ const imageProps={src:p.image,alt:p.name,loading,fetchPriority:priority?"high" as const:"auto" as const,decoding:"async" as const,width:400,height:400,sizes:"(max-width: 700px) 45vw, (max-width: 950px) 40vw, 320px"};
  return <article className="real-product-card">
    <a href={"/produto/"+p.id} className="real-product-image" aria-label={"Ver ficha de "+p.name}>
-     {optimize?<Image src={p.image} alt={p.name} loading={loading} fetchPriority={priority?"high":"auto"} decoding="async" width={400} height={400} sizes="(max-width: 700px) 45vw, (max-width: 950px) 40vw, 320px"/>:<img src={p.image} alt={p.name} loading={loading} fetchPriority={priority?"high":"auto"} decoding="async" width="400" height="400"/>}
+     {optimize?(staticImage?<img {...getImageProps(imageProps).props}/>:<Image {...imageProps}/>):<img src={p.image} alt={p.name} loading={loading} fetchPriority={priority?"high":"auto"} decoding="async" width="400" height="400"/>}
    </a>
    <div className="real-product-copy">
      <h3><a href={"/produto/"+p.id}>{p.name}</a></h3>
