@@ -1,4 +1,4 @@
-import Image from "next/image";
+import {getImageProps} from "next/image";
 import {social,homeDescription,safeJsonLd} from "@/lib/sevelora-seo";
 import {getCatalog} from "@/lib/sevelora-catalog-server";
 import {productCategories} from "@/lib/sevelora-data";
@@ -36,7 +36,7 @@ export default async function Home(){
       const preview=found.find(p=>p.id===preferred)||found.find(p=>p.id===fallback)||found.find(p=>p.inStock)||found[0];
       return <a key={c.slug} href={"/categoria/"+c.slug} className="retail-photo-card" aria-label={c.name+", "+found.length+" artigos"}>
         <div className={"retail-photo-panel retail-photo-panel-"+c.tone}>
-          {preview?(/^https:\/\/www\.vivelavita\.com\/data\/productos\//i.test(preview.image)?<Image src={preview.image} alt={preview.name} loading={i<2?"eager":"lazy"} fetchPriority={i===0?"high":"auto"} decoding="async" width={320} height={280} sizes="(max-width: 700px) 45vw, (max-width: 950px) 30vw, 240px"/>:<img src={preview.image} alt={preview.name} loading={i<2?"eager":"lazy"} decoding="async" width="320" height="280"/>):<span className="retail-photo-empty" aria-hidden="true">✦</span>}
+          {preview?(/^https:\/\/www\.vivelavita\.com\/data\/productos\//i.test(preview.image)?<img {...getImageProps({src:preview.image,alt:preview.name,loading:i<2?"eager":"lazy",fetchPriority:i===0?"high":"auto",decoding:"async",width:320,height:280,sizes:"(max-width: 700px) 45vw, (max-width: 950px) 30vw, 240px"}).props}/>:<img src={preview.image} alt={preview.name} loading={i<2?"eager":"lazy"} decoding="async" width="320" height="280"/>):<span className="retail-photo-empty" aria-hidden="true">✦</span>}
         </div>
         <div className="retail-photo-details">
           <h3>{c.name}</h3>
@@ -50,7 +50,7 @@ export default async function Home(){
 
   <section className="retail-featured"><div className="shell retail-section">
     <div className="retail-section-head"><div><h2>Em destaque</h2><p>Uma pequena seleção do catálogo disponível.</p></div><a href="/catalogo">Ver todos os produtos ↗</a></div>
-    {featured.length?<div className="real-product-grid retail-featured-grid">{featured.map(p=><ProductCard key={p.id} product={p}/>)}</div>:<div className="retail-no-products">O catálogo está em atualização. Mostramos apenas artigos de parceiros autorizados.</div>}
+    {featured.length?<div className="real-product-grid retail-featured-grid">{featured.map(p=><ProductCard key={p.id} product={p} staticImage/>)}</div>:<div className="retail-no-products">O catálogo está em atualização. Mostramos apenas artigos de parceiros autorizados.</div>}
     <p className="catalog-disclaimer">Os preços, portes e disponibilidade finais são confirmados na ViveLaVita. Os links são de afiliado.</p>
   </div></section>
 

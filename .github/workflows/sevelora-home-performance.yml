@@ -1,0 +1,57 @@
+name: Homepage performance comparison (isolated)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/ecommerce-shop-demo/src/app/page.tsx'
+      - 'apps/ecommerce-shop-demo/src/components/sevelora-product-card.tsx'
+      - 'scripts/home-performance.mjs'
+      - '.github/workflows/sevelora-home-performance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: sevelora-home-performance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SITE_URL: https://sevelora.eu
+      NEXT_PUBLIC_LAUNCH: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.14.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Build exact baseline and candidate
+        run: |
+          set -euo pipefail
+          for directory in baseline candidate; do
+            (cd "$directory" && pnpm install --frozen-lockfile && pnpm --dir apps/ecommerce-shop-demo build)
+          done
+      - name: Compare three interleaved mobile measurements with synthetic image responses
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/lh" lighthouse@13.7.0
+          node candidate/scripts/home-performance.mjs "$GITHUB_WORKSPACE/baseline" "$GITHUB_WORKSPACE/candidate" "$GITHUB_WORKSPACE/performance-evidence" "$RUNNER_TEMP/lh/node_modules/.bin/lighthouse"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-home-performance
+          path: performance-evidence/
+          retention-days: 7
+          if-no-files-found: warn
