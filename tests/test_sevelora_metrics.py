@@ -46,6 +46,7 @@ class CounterTests(unittest.TestCase):
             self.assertEqual(result['totals']['other_external'], 1)
             self.assertEqual(result['totals']['bot_requests'], 1)
             self.assertEqual(result['totals']['qa_requests'], 1)
+            self.assertIn('affiliate_clicks_and_sales_require_vivelavita_reports', result['caveats'])
             metrics.write_report(result, folder / 'report.json')
             written = (folder / 'report.json').read_text()
             for sensitive in ['192.0.2.45', 'Mozilla', 'private', 'fbclid', 'notgoogle.pt', '/produto/123']:

@@ -210,7 +210,7 @@ def summarize(directory, *, now=None, recording_started=None):
             "known_bots_and_marked_qa_excluded_from_page_requests",
             "rsc_routes_and_prefetch_separate_not_page_views",
             "new_dedicated_log_does_not_reconstruct_historical_traffic",
-            "affiliate_clicks_and_sales_require_awin_reports",
+            "affiliate_clicks_and_sales_require_vivelavita_reports",
         ],
     }
 

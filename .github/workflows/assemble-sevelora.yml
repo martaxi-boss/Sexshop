@@ -48,6 +48,7 @@ jobs:
           node scripts/check-source-mirror.mjs
           node scripts/vivelavita-catalog-test.mjs
           node scripts/affiliate-navigation-smoke.mjs
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_sevelora_metrics.py -v
       - name: Instalar dependencias isoladas do projeto
         run: pnpm install --frozen-lockfile
       - name: Compilar loja Next.js
