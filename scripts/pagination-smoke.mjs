@@ -51,6 +51,13 @@ try{
   const txt=await txtResponse.text(),txtUrls=txt.trimEnd().split("\n");
   assert.ok(!txt.startsWith("\uFEFF"),"Text sitemap must not contain a BOM");
   assert.deepEqual(txtUrls,xmlUrls,"XML and TXT must expose the same live URLs in the same order");
+  const alternateResponse=await fetch(base+"/sitemap-search.xml");
+  assert.equal(alternateResponse.status,200);
+  assert.match(alternateResponse.headers.get("content-type"),/^application\/xml; charset=utf-8$/i);
+  const alternateXml=await alternateResponse.text();
+  const alternateUrls=[...alternateXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
+  assert.deepEqual(alternateUrls,txtUrls,"Alternative XML must expose the same live URLs in the same order");
+  assert.equal((await fetch(base+"/sitemap-search.xml",{method:"POST"})).status,405);
   const forbiddenIds=['999999999999'];
   assert.ok(products.every(p=>!forbiddenIds.includes(p.id)),"Unknown product present in catalog fixture");
   for(const id of forbiddenIds)assert.equal((await fetch(base+'/produto/'+id)).status,404,"Unknown product detail must be 404: "+id);
@@ -72,6 +79,17 @@ try{
   const filtered=await fetch(base+"/catalogo?categoria=estimuladores&pagina=2");
   assert.equal(filtered.status,200,"Category-filter pagination fallback");
   console.log("PAGINATION_HTTP_REGRESSION=PASS");
+  const removed=products.at(-1);
+  await writeFile(fixture,JSON.stringify({...data,products:products.slice(0,-1)}));
+  const updated=await Promise.all(["/sitemap.xml","/sitemap-search.xml","/sitemap.txt"].map(async path=>{
+    const body=await (await fetch(base+path)).text();
+    return path.endsWith(".txt")?body.trimEnd().split("\n"):[...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
+  }));
+  assert.deepEqual(updated[0],updated[1],"Original and alternate XML must track a feed update");
+  assert.deepEqual(updated[0],updated[2],"XML and TXT must track a feed update");
+  assert.equal(updated[0].length,txtUrls.length-1);
+  assert.ok(!updated[0].includes(origin+"/produto/"+removed.id));
+  console.log("SITEMAP_LIVE_SYNC=PASS urls="+updated[0].length);
 }finally{
   server.kill("SIGTERM");
   await rm(dir,{recursive:true,force:true});

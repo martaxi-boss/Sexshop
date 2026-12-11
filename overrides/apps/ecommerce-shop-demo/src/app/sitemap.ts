@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { categories } from "@/lib/sevelora-data";
 import { getCatalog } from "@/lib/sevelora-catalog-server";
 import { matchesCategory } from "@/lib/sevelora-products";
+// The product feed changes after deployment; never freeze the XML at build time.
+export const dynamic="force-dynamic";
 export default async function sitemap():Promise<MetadataRoute.Sitemap>{
   if(process.env.NEXT_PUBLIC_LAUNCH!=="true")return [];
   const base=process.env.NEXT_PUBLIC_SITE_URL??"https://sevelora.eu";
