@@ -3,7 +3,7 @@ import type {Product} from "@/lib/sevelora-products";
 import {euro} from "@/lib/sevelora-products";
 
 export function ProductCard({product:p,priority=false,eager=false,staticImage=false}:{product:Product;priority?:boolean;eager?:boolean;staticImage?:boolean}){
- const loading=priority||eager?"eager":"lazy";
+ const loading: "eager" | "lazy" = priority||eager?"eager":"lazy";
  const optimize=/^https:\/\/www\.vivelavita\.com\/data\/productos\//i.test(p.image);
  const imageProps={src:p.image,alt:p.name,loading,fetchPriority:priority?"high" as const:"auto" as const,decoding:"async" as const,width:400,height:400,sizes:"(max-width: 700px) 45vw, (max-width: 950px) 40vw, 320px"};
  return <article className="real-product-card">
