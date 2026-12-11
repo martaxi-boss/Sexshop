@@ -5,6 +5,7 @@ import Catalogue from "@/components/sevelora-catalogue";
 import {getCatalog} from "@/lib/sevelora-catalog-server";
 import {matchesCategory} from "@/lib/sevelora-products";
 import {categoryBySlug} from "@/lib/sevelora-data";
+import {catalogView} from "@/lib/sevelora-catalog-view";
 import {social,breadcrumbs,safeJsonLd} from "@/lib/sevelora-seo";
 export async function generateMetadata({params,searchParams}:{params:Promise<{slug:string}>;searchParams:Promise<{pagina?:string}>}):Promise<Metadata>{
  const {slug}=await params,c=categoryBySlug(slug);
@@ -24,5 +25,5 @@ export default async function CategoryPage({params,searchParams}:{params:Promise
  return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbs([{name:"Início",path:"/"},{name:"Catálogo",path:"/catalogo"},{name:c.name,path:"/categoria/"+slug}]))}}/><div className="breadcrumb shell"><a href="/">Início</a><span>/</span><a href="/catalogo">Catálogo</a><span>/</span><strong>{c.name}</strong></div>
  <section className="retail-category-hero"><div className="shell"><div><span>SEX SHOP / CATEGORIAS</span><h1>{c.name}<em>.</em></h1><p>{c.line}</p></div><div className="retail-count"><strong>{matching.length}</strong><span>{matching.length===1?"ARTIGO NO CATÁLOGO":"ARTIGOS NO CATÁLOGO"}</span></div></div></section>
  {suggestions.length>0&&<nav className="shell retail-subnav" aria-label={"Explorar "+c.name}><strong>POR TIPO:</strong>{suggestions.map(f=><a key={f.type} href={"/catalogo?categoria="+encodeURIComponent(slug)+"&tipo="+encodeURIComponent(f.type)}>{f.label} ({matching.filter(p=>(p.subcategories||[]).includes(f.type)).length}) ↗</a>)}</nav>}
- <Catalogue catalog={catalog} initialCategory={slug} initialPage={page} key={slug+":"+page}/></>;
+ <Catalogue {...catalogView(catalog,slug,"","",page)} initialCategory={slug} initialPage={page} key={slug+":"+page}/></>;
 }

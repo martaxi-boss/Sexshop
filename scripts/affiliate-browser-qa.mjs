@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
+import selection from './vivelavita-selection.json' with {type:'json'};
 
 const require=createRequire(import.meta.url);
 const playwright=require(process.env.PLAYWRIGHT_MODULE);
@@ -30,6 +31,12 @@ for(const engine of engines){
    // Exercise actual navigation and both keyboard and explicit search reset.
    await page.goto(origin+'/catalogo',{waitUntil:'domcontentloaded'});
    const input=page.getByRole('textbox',{name:'Pesquisar produtos'});
+   // The final product is absent from the initial 24 cards. Search must load the
+   // complete catalog on demand and still find it without a page navigation.
+   const lastId=selection.at(-1).id;
+   await input.fill(lastId);
+   await page.locator('.real-product-card a[href="/produto/'+lastId+'"]').first().waitFor({state:'visible',timeout:15000});
+   assert.equal(await page.locator('.real-product-card').count(),1);
    await input.fill('qa-sem-resultados-999999');
    await page.locator('.no-results').waitFor({state:'visible',timeout:15000});
    await input.press('End');
