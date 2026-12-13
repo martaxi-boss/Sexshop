@@ -102,3 +102,30 @@ requiring semantic review; a green pilot is not authorization to publish.
 Regression tests also verify that price/link updates reuse translations,
 new products receive translations, and removed products disappear from the
 overlay. Production source, VPS and the existing iOS validation are unchanged.
+
+## Operational audit and incremental worker candidate
+
+The production timer currently refreshes the Portuguese feed daily at 08:40
+Europe/Madrid. The published release does not install a translation worker.
+Run 49176065430 passed 36/36 structural checks on nine sampled products, but
+one French pair needed literal-anchored recovery and was explicitly marked
+for semantic review. A full catalogue and resource assessment remain open.
+The candidate worker watches the source file with a separate retry timer,
+reuses valid unchanged pairs, prunes removed/changed source IDs, caps work
+per batch, rotates failed keys fairly, uses one writer lock and atomic sidecar
+replacement. An unreviewed literal-anchored pair remains absent, so the
+application continues to render the original Portuguese for that pair.
+A changed catalogue snapshot is re-evaluated, and the renderer always checks
+per-product source hashes. A price-only refresh need not rerun inference.
+The source file and the existing supplier service are untouched. Candidate
+units and memory/CPU caps require validation against actual VPS capacity and
+approved local runtime and model provenance. They are NOT installed or enabled.
+
+Model licensing evidence: upstream maintainer statement 2026-11-21 at
+https://community.libretranslate.com/t/model-licenses-for-argos-translate/2442
+identifies pt_en 1.9 and en_fr 1.9 as OPUS-MT CC-BY 4.0, while pt_es 1.0 and
+en_de 1.3 are community contributed. The latter still need specific licence
+and provenance confirmation. The German port thread gives OPUS-MT provenance
+but does not by itself resolve all package obligations. No automatic production
+approval is inferred from the Argos source-code licence. Review attribution and
+third-party obligations before deployment. No installation or paid service.

@@ -1,0 +1,11 @@
+# Candidate: retry incomplete batches independently of supplier refresh.
+[Unit]
+Description=Retry pending Sevelora translations
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=10min
+Unit=sexshop-catalog-translations.service
+
+[Install]
+WantedBy=timers.target

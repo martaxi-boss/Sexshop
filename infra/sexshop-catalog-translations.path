@@ -1,0 +1,10 @@
+# Candidate: no unit installed or enabled by this PR.
+[Unit]
+Description=Refresh translations after the authoritative catalogue changes
+
+[Path]
+PathChanged=/srv/projects/Sexshop/data/vivelavita-catalog.json
+Unit=sexshop-catalog-translations.service
+
+[Install]
+WantedBy=multi-user.target

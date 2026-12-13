@@ -234,20 +234,29 @@ def valid_pair(product, pair):
             and safe_translation(product["description"], pair.get("description"), product["brand"], 12000)
             and pair["description"].strip().casefold() != product["description"].strip().casefold())
 
-def build_overlay(catalog, previous, engine, translate):
+def build_overlay(catalog, previous, engine, translate, *, incremental=False,
+                  max_attempts=1200, can_continue=lambda: True):
+    """Strict certification by default; bounded, fair per-language refresh opt-in.
+
+    An incremental run never publishes a failed pair or an unreviewed
+    literal-anchored recovery. Retain every valid, current translation;
+    discard removed IDs and stale source hashes even on partial success.
+    """
     if (catalog.get("version") != 1 or catalog.get("merchantId") != "vivelavita"
             or catalog.get("feedId") != "pt-top2000" or catalog.get("stale") is True
             or not isinstance(catalog.get("products"), list) or not 1 <= len(catalog["products"]) <= 300):
         raise ValueError("invalid_catalog")
+    if type(max_attempts) is not int or not 1 <= max_attempts <= 1200:
+        raise ValueError("invalid_attempt_limit")
     products = catalog["products"]
-    previous_entries = previous.get("entries", {}) if (
-        isinstance(previous, dict) and previous.get("schema") == 1
-        and previous.get("sourceLanguage") == "pt-PT" and previous.get("engine") == engine
-    ) else {}
+    previous_ok = (isinstance(previous, dict) and previous.get("schema") == 1
+                   and previous.get("sourceLanguage") == "pt-PT"
+                   and previous.get("engine") == engine
+                   and (not incremental or previous.get("mode") == "incremental-v1"))
+    previous_entries = previous.get("entries", {}) if previous_ok else {}
     if not isinstance(previous_entries, dict):
         previous_entries = {}
-    entries = {}
-    failures = 0
+    entries, pending = {}, []
     reused = 0
     for p in products:
         if (not isinstance(p, dict) or not isinstance(p.get("id"), str)
@@ -267,18 +276,69 @@ def build_overlay(catalog, previous, engine, translate):
             if valid_pair(p, pair):
                 translations[language] = {"name": pair["name"], "description": pair["description"]}
                 reused += 1
-                continue
-            try:
-                pair = {k: " ".join(translate(p[k], language).split()) for k in ("name", "description")}
-                if not valid_pair(p, pair):
-                    raise ValueError("translation_integrity")
-                translations[language] = pair
-            except Exception:
-                failures += 1
+            else:
+                pending.append(((p["id"], language), p))
         entries[p["id"]] = {"sourceHash": digest, "translations": translations}
-    if failures:
-        raise ValueError(f"translation_coverage_failed rejected={failures} total={len(products)*len(LANGUAGES)}")
-    return {"schema": 1, "sourceLanguage": "pt-PT", "engine": engine, "entries": entries}, reused
+
+    # Validate all products before inference. Rotate across the ordered keys,
+    # including when the preceding key disappeared, to avoid starvation.
+    cursor = previous.get("retryAfterKey") if previous_ok and incremental else None
+    cursor = tuple(cursor) if (isinstance(cursor, list) and len(cursor) == 2
+             and isinstance(cursor[0], str) and re.fullmatch(r"[0-9]+(?:-[0-9]+)?", cursor[0])
+             and cursor[1] in LANGUAGES) else None
+    if incremental:
+        pending.sort(key=lambda item: item[0])
+        if cursor:
+            split = next((i for i, item in enumerate(pending) if item[0] > cursor), len(pending))
+            pending = pending[split:] + pending[:split]
+
+    review_keys = set()
+    if previous_ok and incremental:
+        old_reviews = previous.get("reviewRequired", [])
+        if isinstance(old_reviews, list):
+            missing_keys = {key for key, _ in pending}
+            for item in old_reviews[:1200]:
+                if (isinstance(item, list) and len(item) == 2
+                        and isinstance(item[0], str) and isinstance(item[1], str)
+                        and tuple(item) in missing_keys
+                        and isinstance(previous_entries.get(item[0]), dict)
+                        and previous_entries[item[0]].get("sourceHash") == entries[item[0]]["sourceHash"]):
+                    review_keys.add(tuple(item))
+
+    failures = 0
+    attempted = 0
+    last_key = cursor
+    for key, p in pending:
+        if incremental and (attempted >= max_attempts or not can_continue()):
+            break
+        attempted += 1
+        last_key = key
+        product_id, language = key
+        stats = getattr(translate, "numeric_recovery_stats", {})
+        before = stats.get("literal_anchored_recovery_review_required", 0)
+        try:
+            pair = {k: " ".join(translate(p[k], language).split()) for k in ("name", "description")}
+            if not valid_pair(p, pair):
+                raise ValueError("translation_integrity")
+            if incremental and stats.get("literal_anchored_recovery_review_required", 0) > before:
+                review_keys.add(key)
+                raise ValueError("translation_review_required")
+            entries[product_id]["translations"][language] = pair
+            review_keys.discard(key)
+        except Exception:
+            failures += 1
+
+    total = len(products) * len(LANGUAGES)
+    available = sum(len(row["translations"]) for row in entries.values())
+    if not incremental and available != total:
+        raise ValueError(f"translation_coverage_failed rejected={failures} total={total}")
+    overlay = {"schema": 1, "sourceLanguage": "pt-PT", "engine": engine, "entries": entries}
+    if incremental:
+        overlay.update(mode="incremental-v1", pending=total-available,
+                       retryAfterKey=list(last_key) if available != total and last_key else None,
+                       reviewRequired=[list(key) for key in sorted(review_keys)])
+    return overlay, reused
+
 
 # Explicit routes over the four reviewed model directions. No automatic
 # discovery of composite translations, remote providers, or identity fallback.

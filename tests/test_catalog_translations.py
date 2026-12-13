@@ -177,5 +177,56 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertEqual(reused, 4)
         self.assertEqual(self.calls, 16)
 
+    def test_partial_refresh_retains_valid_translations_and_retries_only_missing(self):
+        def fail_french(text, language):
+            if language == "fr":
+                raise ValueError("fixture failure")
+            return self.translate(text, language)
+        partial, _ = module.build_overlay(self.catalog, {}, "engine-v1", fail_french, incremental=True)
+        self.assertEqual(partial["pending"], 1)
+        self.assertEqual(set(partial["entries"]["123"]["translations"]), {"de", "en", "es"})
+        calls = self.calls
+        complete, reused = module.build_overlay(self.catalog, partial, "engine-v1", self.translate, incremental=True)
+        self.assertEqual(complete["pending"], 0)
+        self.assertEqual(reused, 3)
+        self.assertEqual(self.calls, calls + 2)
+
+    def test_bounded_rotation_does_not_starve_later_products(self):
+        self.catalog["products"].append({**self.p, "id": "456"})
+        def failure(text, language):
+            raise ValueError("fixture failure")
+        first, _ = module.build_overlay(self.catalog, {}, "engine-v1", failure, incremental=True, max_attempts=1)
+        self.assertEqual(first["retryAfterKey"], ["123", "de"])
+        second, _ = module.build_overlay(self.catalog, first, "engine-v1", failure, incremental=True, max_attempts=1)
+        self.assertEqual(second["retryAfterKey"], ["123", "en"])
+        third, _ = module.build_overlay(self.catalog, second, "engine-v1", self.translate, incremental=True, max_attempts=4)
+        self.assertEqual(third["retryAfterKey"], ["456", "en"])
+        self.assertEqual(third["pending"], 4)
+        self.assertEqual(set(third["entries"]["456"]["translations"]), {"de", "en"})
+
+    def test_partial_refresh_prunes_removed_and_changed_text_immediately(self):
+        self.catalog["products"].append({**self.p, "id": "456"})
+        original, _ = module.build_overlay(self.catalog, {}, "engine-v1", self.translate, incremental=True)
+        self.catalog["products"] = [{**self.p, "description": "Revisto 20 cm"}]
+        result, _ = module.build_overlay(self.catalog, original, "engine-v1", self.translate,
+                                        incremental=True, can_continue=lambda: False)
+        self.assertEqual(set(result["entries"]), {"123"})
+        self.assertEqual(result["entries"]["123"]["translations"], {})
+        self.assertEqual(result["pending"], 4)
+
+    def test_review_required_recovery_cannot_auto_publish(self):
+        def model(text, language):
+            if language == "fr":
+                model.numeric_recovery_stats["literal_anchored_recovery_review_required"] += 1
+            return self.translate(text, language)
+        model.numeric_recovery_stats = Counter()
+        partial, _ = module.build_overlay(self.catalog, {}, "engine-v1", model, incremental=True)
+        self.assertEqual(partial["reviewRequired"], [["123", "fr"]])
+        self.assertNotIn("fr", partial["entries"]["123"]["translations"])
+        self.assertEqual(partial["pending"], 1)
+        complete, _ = module.build_overlay(self.catalog, partial, "engine-v1", self.translate, incremental=True)
+        self.assertEqual(complete["reviewRequired"], [])
+        self.assertEqual(complete["pending"], 0)
+
 if __name__=="__main__":
     unittest.main()
