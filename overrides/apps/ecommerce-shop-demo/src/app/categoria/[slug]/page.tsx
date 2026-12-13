@@ -15,7 +15,8 @@ export async function generateMetadata({params,searchParams}:{params:Promise<{sl
  const page=pageNumber((await searchParams).pagina);
  const path=catalogueHref(page,slug);
  if(!c)return {alternates:{canonical:path},title:"Categoria",robots:{index:false,follow:true}};
- const title=tr(c.name)+" · Sex Shop"+(page>1?" · "+tr("Página")+" "+page:"");
+ const categoryTitle=slug==="masturbadores"?(ctx.language==="pt-PT"?"Masturbadores para homem":ctx.language==="es"?"Masturbadores masculinos":tr(c.name)):tr(c.name);
+ const title=categoryTitle+" · Sex Shop"+(page>1?" · "+tr("Página")+" "+page:"");
  const description=tr(c.line)+(page>1?" "+tr("Página")+" "+page+".":"");
  return localizedMetadata(ctx,title,description,path,false);
 }

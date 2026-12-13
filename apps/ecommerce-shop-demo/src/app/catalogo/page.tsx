@@ -16,7 +16,8 @@ export async function generateMetadata({searchParams}:{searchParams:Promise<Sear
  const ctx=await localeContext(),tr=(s:string)=>translate(ctx.language,s);
  const p=await searchParams,page=pageNumber(p.pagina);
  const path=p.categoria||p.q||p.tipo?"/catalogo":catalogueHref(page);
- const title=tr("Sex Shop · Catálogo")+(page>1?" · "+tr("Página")+" "+page:"");
+ const baseTitle=ctx.language==="pt-PT"?"Catálogo de artigos íntimos · Sex Shop":ctx.language==="es"?"Catálogo de juguetes sexuales · Sex Shop":tr("Sex Shop · Catálogo");
+ const title=baseTitle+(page>1?" · "+tr("Página")+" "+page:"");
  const description=tr(catalogDescription)+(page>1?" "+tr("Página")+" "+page+".":"");
  return localizedMetadata(ctx,title,description,path,false);
 }
