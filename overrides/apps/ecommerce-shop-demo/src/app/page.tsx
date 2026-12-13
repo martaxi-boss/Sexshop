@@ -1,14 +1,17 @@
+import {localeContext} from "@/lib/sevelora-locale-server";
+import {translate,localizedHref} from "@/lib/sevelora-locale";
 import {getImageProps} from "next/image";
-import {social,homeDescription,safeJsonLd} from "@/lib/sevelora-seo";
+import {localizedMetadata,homeDescription,safeJsonLd} from "@/lib/sevelora-seo";
 import {getCatalog} from "@/lib/sevelora-catalog-server";
 import {productCategories} from "@/lib/sevelora-data";
 import {matchesCategory} from "@/lib/sevelora-products";
 import {ProductCard} from "@/components/sevelora-product-card";
 import {IndependentCategoryCard} from "@/components/sevelora-independent-category";
 
-export const metadata={alternates:{canonical:"/"},...social("Sex Shop Online em Portugal | Sevelora",homeDescription,"/")};
+export async function generateMetadata(){const m=localizedMetadata(await localeContext(),"Sex Shop Online em Portugal | Sevelora",homeDescription,"/");return {...m,title:{absolute:m.title as string}};}
 
 export default async function Home(){
+ const ctx=await localeContext(),t=(s:string)=>translate(ctx.language,s),href=(s:string)=>localizedHref(ctx.prefix,s);
  const catalog=await getCatalog();
  const available=catalog.products.filter(p=>p.inStock);
  const featured=available.slice(0,4);
@@ -16,16 +19,16 @@ export default async function Home(){
  return <>
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd({"@context":"https://schema.org","@type":"Organization",name:"Sevelora",url:"https://sevelora.eu/",logo:"https://sevelora.eu/brand/sevelora-mark.svg"})}}/>
   <section className="retail-hero"><div className="shell retail-hero-inner"><div className="retail-copy">
-    <span className="retail-eyebrow">SEX SHOP ONLINE · PORTUGAL · +18</span>
-    <h1>O TEU PRAZER.<br/><strong>AS TUAS REGRAS<span>.</span></strong></h1>
-    <p>Descobre produtos íntimos com preços visíveis, categorias bem organizadas e compra segura na loja parceira.</p>
-    <div className="retail-actions"><a href="/catalogo" className="retail-cta">Explorar produtos ↗</a><a href="#categorias" className="retail-cta-ghost">Ver categorias ↓</a></div>
+    <span className="retail-eyebrow">{t("SEX SHOP ONLINE · PORTUGAL · +18")}</span>
+    <h1>{t("O TEU PRAZER.")}<br/><strong>{t("AS TUAS REGRAS")}<span>.</span></strong></h1>
+    <p>{t("Descobre produtos íntimos com preços visíveis, categorias bem organizadas e compra segura na loja parceira.")}</p>
+    <div className="retail-actions"><a href={href("/catalogo")} className="retail-cta">{t("Explorar produtos ↗")}</a><a href="#categorias" className="retail-cta-ghost">{t("Ver categorias ↓")}</a></div>
   </div></div></section>
 
   <section className="shell retail-section retail-section-categories" id="categorias" aria-labelledby="home-categories">
     <div className="retail-section-head">
-      <div><h2 id="home-categories">Escolhe uma categoria</h2><p>Encontra rapidamente o tipo de produto que procuras.</p></div>
-      <a href="/catalogo">Ver catálogo completo ↗</a>
+      <div><h2 id="home-categories">{t("Escolhe uma categoria")}</h2><p>{t("Encontra rapidamente o tipo de produto que procuras.")}</p></div>
+      <a href={href("/catalogo")}>{t("Ver catálogo completo ↗")}</a>
     </div>
     <div className="retail-categories retail-category-gallery">
     {shown.map((c,i)=>{
@@ -34,13 +37,13 @@ export default async function Home(){
       const preferred=ids.find(id=>found.some(p=>p.id===id&&p.inStock));
       const fallback=ids.find(id=>found.some(p=>p.id===id));
       const preview=found.find(p=>p.id===preferred)||found.find(p=>p.id===fallback)||found.find(p=>p.inStock)||found[0];
-      return <a key={c.slug} href={"/categoria/"+c.slug} className="retail-photo-card" aria-label={c.name+", "+found.length+" artigos"}>
+      return <a key={c.slug} href={href("/categoria/"+c.slug)} className="retail-photo-card" aria-label={t(c.name)+", "+found.length+" "+t("artigos")}>
         <div className={"retail-photo-panel retail-photo-panel-"+c.tone}>
           {preview?(/^https:\/\/www\.vivelavita\.com\/data\/productos\//i.test(preview.image)?<img {...getImageProps({src:preview.image,alt:preview.name,loading:i<2?"eager":"lazy",fetchPriority:i===0?"high":"auto",decoding:"async",width:320,height:280,sizes:"(max-width: 700px) 45vw, (max-width: 950px) 30vw, 240px"}).props}/>:<img src={preview.image} alt={preview.name} loading={i<2?"eager":"lazy"} decoding="async" width="320" height="280"/>):<span className="retail-photo-empty" aria-hidden="true">✦</span>}
         </div>
         <div className="retail-photo-details">
-          <h3>{c.name}</h3>
-          <div className="retail-photo-meta"><span>{found.length} {found.length===1?"artigo":"artigos"}</span><span aria-hidden="true">↗</span></div>
+          <h3>{t(c.name)}</h3>
+          <div className="retail-photo-meta"><span>{found.length} {found.length===1?t("artigo"):t("artigos")}</span><span aria-hidden="true">↗</span></div>
         </div>
       </a>;
     })}
@@ -49,14 +52,14 @@ export default async function Home(){
   </section>
 
   <section className="retail-featured"><div className="shell retail-section">
-    <div className="retail-section-head"><div><h2>Em destaque</h2><p>Uma pequena seleção do catálogo disponível.</p></div><a href="/catalogo">Ver todos os produtos ↗</a></div>
-    {featured.length?<div className="real-product-grid retail-featured-grid">{featured.map(p=><ProductCard key={p.id} product={p} staticImage/>)}</div>:<div className="retail-no-products">O catálogo está em atualização. Mostramos apenas artigos de parceiros autorizados.</div>}
-    <p className="catalog-disclaimer">Os preços, portes e disponibilidade finais são confirmados na ViveLaVita. Os links são de afiliado.</p>
+    <div className="retail-section-head"><div><h2>{t("Em destaque")}</h2><p>{t("Uma pequena seleção do catálogo disponível.")}</p></div><a href={href("/catalogo")}>{t("Ver todos os produtos ↗")}</a></div>
+    {featured.length?<div className="real-product-grid retail-featured-grid">{featured.map(p=><ProductCard key={p.id} product={p} locale={ctx} staticImage/>)}</div>:<div className="retail-no-products">{t("O catálogo está em atualização. Mostramos apenas artigos de parceiros autorizados.")}</div>}
+    <p className="catalog-disclaimer">{t("Os preços, portes e disponibilidade finais são confirmados na ViveLaVita. Os links são de afiliado.")}</p>
   </div></section>
 
   <section className="shell retail-help" aria-labelledby="help-title">
-    <div><span>COMEÇAR É SIMPLES</span><h2 id="help-title">Precisas de uma orientação?</h2><p>Consulta os guias de materiais, utilização e compras discretas.</p></div>
-    <a className="retail-cta" href="/guias">Ver guias de compra ↗</a>
+    <div><span>{t("COMEÇAR É SIMPLES")}</span><h2 id="help-title">{t("Precisas de uma orientação?")}</h2><p>{t("Consulta os guias de materiais, utilização e compras discretas.")}</p></div>
+    <a className="retail-cta" href={href("/guias")}>{t("Ver guias de compra ↗")}</a>
   </section>
  </>;
 }
