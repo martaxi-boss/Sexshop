@@ -1,1 +1,3 @@
-export default function NotFound(){return <div className="shell info-page"><span className="eyebrow">PÁGINA NÃO ENCONTRADA</span><h1>Um desvio<br/><em>no caminho.</em></h1><p>Esta página não existe. Podes voltar ao início ou explorar o nosso catálogo.</p><a className="button button-dark" href="/catalogo">Explorar catálogo ↗</a></div>}
+import {localeContext} from "@/lib/sevelora-locale-server";
+import {translate,localizedHref} from "@/lib/sevelora-locale";
+export default async function NotFound(){const ctx=await localeContext(),tr=(s:string)=>translate(ctx.language,s),href=(s:string)=>localizedHref(ctx.prefix,s);return <div className="shell info-page"><span className="eyebrow">{tr("PÁGINA NÃO ENCONTRADA")}</span><h1>{tr("Um desvio")}<br/><em>{tr("no caminho.")}</em></h1><p>{tr("Esta página não existe. Podes voltar ao início ou explorar o nosso catálogo.")}</p><a className="button button-dark" href={href("/catalogo")}>{tr("Explorar catálogo ↗")}</a></div>}
