@@ -47,3 +47,16 @@ checks, internal language header trust, SEO canonical/indexability policy,
 paths and independent category. The local translation overlay is separate
 from the universal country/language resolver. No runtime database or network
 lookup is added by adopting the adapter.
+
+## Bounded local-model evaluation
+
+The separate draft-PR pilot downloads model versions listed by the official
+Argos package index, records archive hashes and checks archive identity and
+limits. It uses a disposable CPU runner and a bounded sample of the already
+public catalogue (one longest description per category); it does not fetch the
+private supplier feed or open merchant links. Inference and model installation
+are inside a separate network namespace. The pilot prints only provenance,
+coverage, runtime and memory measurements and deletes its local inputs. This
+is not an approved production installation: individual model licence terms,
+repeatable dependency/model hashes, real text review, VPS resource budget,
+complete coverage and a safe synchronization workflow remain release gates.
