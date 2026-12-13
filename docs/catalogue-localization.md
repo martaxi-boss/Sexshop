@@ -35,3 +35,15 @@ SHA with existing release/rollback and project isolation. Keep translation data
 outside GitHub and retain the original catalogue; synchronize only when a new
 source snapshot is available. The final operational automation and its resource
 limits are intentionally not activated in this proposal.
+
+## Universal language routing
+
+Consume the immutable Core-sites JavaScript adapter at d4c86fda565360ae6592b4b7f4fb5716b4700d4f,
+Git blob 5db2eef6dcf4bc0c5f2f4d826cccbf86a6943211. The source is copied byte
+for byte into the application and mirrored to the overlay, so the build and
+runtime need no cross-repository network access. The CI verifies the blob
+hash and the local consumer configuration. Preserve the existing strict route
+checks, internal language header trust, SEO canonical/indexability policy,
+paths and independent category. The local translation overlay is separate
+from the universal country/language resolver. No runtime database or network
+lookup is added by adopting the adapter.

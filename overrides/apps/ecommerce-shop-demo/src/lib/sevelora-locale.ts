@@ -1,14 +1,15 @@
 // Locale policy for the European interface. No cookies, external API or IP storage.
 import {categoryBySlug} from "./sevelora-data";
 import {messages} from "./sevelora-translations";
+import {localizedPath,resolveLanguage} from "./core-language-policy.mjs";
+import {languagePolicy} from "./sevelora-language-policy";
 export const languages=["pt-PT","es","fr","de","en"] as const;
 export type Language=(typeof languages)[number];
 export type LocaleContext={language:Language;prefix:string;geo:boolean};
 export const defaultLocale:LocaleContext={language:"pt-PT",prefix:"",geo:false};
-const byCountry:Record<string,Language>={PT:"pt-PT",ES:"es",FR:"fr",DE:"de",GB:"en"};
-const byPrefix:Record<string,Language>={pt:"pt-PT",es:"es",fr:"fr",de:"de",en:"en"};
+// All country-to-language mappings now belong to the consumer policy.
 export function countryLanguage(country:string|null):Language{
- return country&&Object.hasOwn(byCountry,country)?(byCountry[country]??"en"):"en";
+ return languageValue(resolveLanguage(languagePolicy,"/",country).language);
 }
 export function languageValue(value:string|null):Language{
  return languages.includes(value as Language)?value as Language:"pt-PT";
@@ -23,20 +24,23 @@ export function explicitRoute(path:string):{path:string;prefix:string;language:L
  const rest=match[2]==="/inicio"?"/":match[2];
  if(!publicDocument(rest)||rest==="/categoria/vitalidade-sexual"||
     ["/categoria/bdsm","/categoria/jogos-acessorios"].includes(rest))return null;
- return {path:rest,prefix:match[1],language:byPrefix[match[1]]??"pt-PT"};
+ const result=resolveLanguage(languagePolicy,path,null);
+ if(result.source!=="explicit"||result.base_path!==rest)return null;
+ return {path:rest,prefix:match[1],language:languageValue(result.language)};
 }
 export function resolveLocale(path:string,country:string|null,enabled:boolean):LocaleContext{
  const explicit=explicitRoute(path);
  if(explicit)return {language:explicit.language,prefix:explicit.prefix,geo:enabled};
- if(enabled&&publicDocument(path)&&path!=="/categoria/vitalidade-sexual")
-    return {language:countryLanguage(country),prefix:"",geo:true};
+ if(publicDocument(path)){
+    const result=resolveLanguage({...languagePolicy,enabled},path,country);
+    if(result.language)return {language:languageValue(result.language),prefix:"",geo:enabled};
+ }
  return {language:"pt-PT",prefix:"",geo:enabled};
 }
 export function localizedHref(prefix:string,path:string):string{
- if(!Object.hasOwn(byPrefix,prefix)||!path.startsWith("/")||path.startsWith("//"))return path;
  const pathname=path.split("?")[0]??"";
- if(pathname==="/categoria/vitalidade-sexual"||!publicDocument(pathname))return path;
- return "/"+prefix+(pathname==="/"?"/inicio"+path.slice(1):path);
+ if(!publicDocument(pathname))return path;
+ return localizedPath(languagePolicy,"/"+prefix+"/",pathname)+path.slice(pathname.length);
 }
 export function seoLocalizedPath(path:string):boolean{
  const p=path.split("?")[0]??"";

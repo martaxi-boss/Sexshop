@@ -46,6 +46,7 @@ jobs:
       - name: Validar catalogo e integracao editorial
         run: |
           node scripts/check-source-mirror.mjs
+          node scripts/core-language-contract.mjs
           node scripts/vivelavita-catalog-test.mjs
           node scripts/affiliate-navigation-smoke.mjs
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py' -v
