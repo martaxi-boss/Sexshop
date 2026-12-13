@@ -8,7 +8,7 @@ export const defaultLocale:LocaleContext={language:"pt-PT",prefix:"",geo:false};
 const byCountry:Record<string,Language>={PT:"pt-PT",ES:"es",FR:"fr",DE:"de",GB:"en"};
 const byPrefix:Record<string,Language>={pt:"pt-PT",es:"es",fr:"fr",de:"de",en:"en"};
 export function countryLanguage(country:string|null):Language{
- return country&&Object.hasOwn(byCountry,country)?byCountry[country]:"en";
+ return country&&Object.hasOwn(byCountry,country)?(byCountry[country]??"en"):"en";
 }
 export function languageValue(value:string|null):Language{
  return languages.includes(value as Language)?value as Language:"pt-PT";
@@ -19,11 +19,11 @@ export function publicDocument(path:string):boolean{
 }
 export function explicitRoute(path:string):{path:string;prefix:string;language:Language}|null{
  const match=/^\/(pt|es|fr|de|en)(\/.+)$/.exec(path);
- if(!match)return null;
+ if(!match||!match[1]||!match[2])return null;
  const rest=match[2]==="/inicio"?"/":match[2];
  if(!publicDocument(rest)||rest==="/categoria/vitalidade-sexual"||
     ["/categoria/bdsm","/categoria/jogos-acessorios"].includes(rest))return null;
- return {path:rest,prefix:match[1],language:byPrefix[match[1]]};
+ return {path:rest,prefix:match[1],language:byPrefix[match[1]]??"pt-PT"};
 }
 export function resolveLocale(path:string,country:string|null,enabled:boolean):LocaleContext{
  const explicit=explicitRoute(path);
@@ -34,12 +34,12 @@ export function resolveLocale(path:string,country:string|null,enabled:boolean):L
 }
 export function localizedHref(prefix:string,path:string):string{
  if(!Object.hasOwn(byPrefix,prefix)||!path.startsWith("/")||path.startsWith("//"))return path;
- const [pathname]=path.split("?");
+ const pathname=path.split("?")[0]??"";
  if(pathname==="/categoria/vitalidade-sexual"||!publicDocument(pathname))return path;
  return "/"+prefix+(pathname==="/"?"/inicio"+path.slice(1):path);
 }
 export function seoLocalizedPath(path:string):boolean{
- const p=path.split("?")[0];
+ const p=path.split("?")[0]??"";
  return p==="/"||p==="/catalogo"||
   (p.startsWith("/categoria/")&&!!categoryBySlug(p.slice("/categoria/".length)));
 }
