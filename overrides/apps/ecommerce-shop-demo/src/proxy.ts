@@ -62,10 +62,7 @@ export const config = {
       // images, or prefetches.
       source:
         "/((?!api/|_next/static|_next/image|opengraph-image|icon|apple-icon|robots.txt|sitemap.xml|.*\\.[a-z0-9]+$).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
+      // Apply locale rewrites and replace internal locale headers on RSC/prefetch too.
     },
   ],
 };

@@ -55,6 +55,8 @@ jobs:
         run: pnpm --dir apps/ecommerce-shop-demo build
       - name: Rastrear todas as paginas sem clicar em JavaScript
         run: node scripts/pagination-smoke.mjs
+      - name: Validar idiomas por pais, rotas explicitas e cache
+        run: node scripts/locale-smoke.mjs
       - name: Verificar HTTP, canonico e indexabilidade
         run: |
           set -euo pipefail

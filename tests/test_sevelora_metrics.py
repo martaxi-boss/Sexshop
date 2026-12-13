@@ -63,6 +63,30 @@ class CounterTests(unittest.TestCase):
             self.assertEqual(report['totals']['page_requests'], 0)
             self.assertIsNone(report['first_observed'])
 
+    def test_weekly_comparison_and_safe_locale_groups(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            started = (self.now - timedelta(days=20)).isoformat()
+            (folder / metrics.LOG_NAME).write_text(''.join([
+                self.line(when=self.now - timedelta(days=15)),
+                self.line('/pt/categoria/casais', ref='https://www.google.pt/search?q=private'),
+                self.line('/es/produto/123', when=self.now - timedelta(days=8)),
+                self.line('/fr/inicio', agent='SeveloraMetricsCheck/geo'),
+                self.line('/categoria/unknown-private'),
+            ]))
+            r = metrics.summarize(folder, now=self.now, recording_started=started)
+            self.assertEqual(r['schema'], 3)
+            self.assertTrue(r['previous_window']['comparable'])
+            self.assertEqual(r['previous_window']['totals']['page_requests'], 1)
+            self.assertEqual(r['totals']['page_requests'], 2)
+            self.assertEqual(r['route_locale_counts']['pt'], 1)
+            self.assertEqual(r['category_requests']['casais'], 1)
+            self.assertNotIn('unknown-private', json.dumps(r))
+            self.assertNotIn('/produto/123', json.dumps(r))
+            r = metrics.summarize(folder, now=self.now, recording_started=self.now.isoformat())
+            self.assertFalse(r['previous_window']['comparable'])
+            self.assertIsNone(r['previous_window']['totals'])
+
     def test_rotated_gzip_and_symlink_rejection(self):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root)

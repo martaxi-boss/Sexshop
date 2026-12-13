@@ -31,5 +31,5 @@ export function localizedMetadata(ctx:LocaleContext,title:string,description:str
  const localizedTitle=translateText?translate(ctx.language,title):title;
  const localizedDescription=translateText?translate(ctx.language,description):description;
  const alternates=localeAlternates(ctx,path);
- return {title:localizedTitle,description:localizedDescription,alternates,...social(localizedTitle,localizedDescription,alternates.canonical,ctx.language),...(explicitNoindex(ctx,path)?{robots:{index:false,follow:true}}:{})};
+ return {title:localizedTitle,description:localizedDescription,alternates,...social(localizedTitle,localizedDescription,alternates.canonical,ctx.language),...((explicitNoindex(ctx,path)||process.env.NEXT_PUBLIC_LAUNCH!=="true")?{robots:{index:false,follow:process.env.NEXT_PUBLIC_LAUNCH==="true"}}:{})};
 }

@@ -27,6 +27,8 @@ COMBINED = re.compile(
 )
 BOT = re.compile(r"bot|crawl|spider|slurp|headless|playwright|puppeteer|curl|wget|python|httpclient|go-http|scanner|monitor|uptime|facebookexternalhit|preview|lighthouse|pagespeed|bytespider", re.I)
 PUBLIC = re.compile(r"/|/catalogo/?|/categoria/[^/]+/?|/produto/[^/]+/?|/guias/?|/sobre/?|/afiliacao/?")
+LOCALE = re.compile(r"^/(pt|es|fr|de|en)(/.*)$")
+CATEGORIES = frozenset(("estimuladores","anal","masturbadores","aneis","casais","bem-estar","massagem","feromonas","lingerie"))
 FIELDS = ("page_requests", "client_route_requests", "google", "meta", "other_search",
           "other_external", "direct_unknown", "internal", "bot_requests", "qa_requests")
 
@@ -131,6 +133,11 @@ def summarize(directory, *, now=None, recording_started=None):
         raise ValueError("naive_now")
     now = now.astimezone(timezone.utc)
     start = now - timedelta(days=7)
+    previous_start = start - timedelta(days=7)
+    previous_totals = Counter()
+    locales = Counter()
+    categories = Counter()
+    earliest_retained = None
     today = now.astimezone(ZoneInfo("Europe/Lisbon")).date()
     rows = {(today - timedelta(days=i)).isoformat(): Counter() for i in range(7, -1, -1)}
     engines = Counter()
@@ -160,33 +167,51 @@ def summarize(directory, *, now=None, recording_started=None):
                     host = (referer.hostname or "").lower().rstrip(".")
                 except ValueError:
                     continue
-                if not start <= stamp <= now:
+                if stamp > now:
                     continue
-                first = min(first or stamp, stamp)
-                last = max(last or stamp, stamp)
-                row = rows[stamp.astimezone(ZoneInfo("Europe/Lisbon")).date().isoformat()]
+                earliest_retained = min(earliest_retained or stamp, stamp)
+                if stamp < previous_start:
+                    continue
+                current = stamp >= start
+                if current:
+                    first = min(first or stamp, stamp)
+                    last = max(last or stamp, stamp)
                 def add(key):
-                    row[key] += 1
-                    totals[key] += 1
+                    if current:
+                        rows[stamp.astimezone(ZoneInfo("Europe/Lisbon")).date().isoformat()][key] += 1
+                        totals[key] += 1
+                    else:
+                        previous_totals[key] += 1
                 if data["agent"].startswith("SeveloraMetricsCheck/"):
                     add("qa_requests")
                     continue
                 if BOT.search(data["agent"]):
                     add("bot_requests")
                     continue
-                if parts[0] != "GET" or data["status"] not in {"200", "304"} or not PUBLIC.fullmatch(parsed.path):
+                locale_match = LOCALE.fullmatch(parsed.path)
+                locale = locale_match[1] if locale_match else "adaptive"
+                path = locale_match[2] if locale_match else parsed.path
+                if locale_match and path == "/inicio":
+                    path = "/"
+                if parts[0] != "GET" or data["status"] not in {"200", "304"} or not PUBLIC.fullmatch(path):
                     continue
                 # Next.js RSC is a mixture of navigation and prefetch; keep separate.
                 if "_rsc" in query:
                     add("client_route_requests")
                     continue
                 add("page_requests")
+                if current:
+                    locales[locale] += 1
+                    slug = path.removeprefix("/categoria/").rstrip("/")
+                    if path.startswith("/categoria/") and slug in CATEGORIES:
+                        categories[slug] += 1
                 meta = _meta_origin(data["request"], data["referer"])
                 engine = _engine(data["referer"])
                 if meta:
                     add("meta")
                 elif engine:
-                    engines[engine] += 1
+                    if current:
+                        engines[engine] += 1
                     add("google" if engine == "Google" else "other_search")
                 elif host in {DOMAIN, "www." + DOMAIN}:
                     add("internal")
@@ -194,14 +219,22 @@ def summarize(directory, *, now=None, recording_started=None):
                     add("other_external")
                 else:
                     add("direct_unknown")
+    recording_date = datetime.fromisoformat(recording_started) if recording_started else None
+    comparable = bool(recording_date and recording_date.tzinfo and recording_date <= previous_start
+                      and earliest_retained and earliest_retained <= previous_start)
     return {
-        "schema": 1, "domain": DOMAIN, "source": "DEDICATED_NGINX_LOG",
+        "schema": 3, "domain": DOMAIN, "source": "DEDICATED_NGINX_LOG",
         "checked_at": now.isoformat(), "recording_started": recording_started,
         "window_start": start.isoformat(), "window_end": now.isoformat(),
         "first_observed": first.isoformat() if first else None,
         "last_observed": last.isoformat() if last else None,
         "log_files_read": len(files),
         "totals": {key: totals[key] for key in FIELDS},
+        "previous_window": {"start": previous_start.isoformat(), "end_exclusive": start.isoformat(),
+                            "comparable": comparable,
+                            "totals": {key: previous_totals[key] for key in FIELDS} if comparable else None},
+        "route_locale_counts": {key: locales[key] for key in ("adaptive","pt","es","fr","de","en")},
+        "category_requests": {key: categories[key] for key in sorted(CATEGORIES)},
         "engines": {key: engines[key] for key in ENGINES},
         "daily": [{"date": day, **{key: rows[day][key] for key in FIELDS}} for day in sorted(rows)],
         "caveats": [
@@ -210,6 +243,8 @@ def summarize(directory, *, now=None, recording_started=None):
             "known_bots_and_marked_qa_excluded_from_page_requests",
             "rsc_routes_and_prefetch_separate_not_page_views",
             "new_dedicated_log_does_not_reconstruct_historical_traffic",
+            "route_locale_is_not_country_or_detected_language",
+            "previous_window_requires_retained_history_not_proof_of_gap_free_logs",
             "affiliate_clicks_and_sales_require_vivelavita_reports",
         ],
     }
