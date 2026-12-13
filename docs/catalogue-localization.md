@@ -88,3 +88,17 @@ numbers or leftover markers. Reject unresolved cases rather than guess or
 relax the release gate. The pilot records aggregate recovery counts.
 This is structural protection, not proof of correct units, warnings,
 negation, phrasing or semantic associations; human review remains required.
+
+## Remaining French numeric rejection
+
+Run 49174442592 passed 35/36 product-language pairs; three prior failures
+were recovered by alternate model hypotheses. The remaining French case
+was rejected by per-segment numeric integrity. Add bounded clause recovery
+and, only after the existing model/marker paths fail, reconstruct from exact
+source numeric tokens and recognized technical units, translating surrounding
+prose separately. No guessed values, no relaxation of the ordered numeric
+check, no missing or invented numbers. Record any such reconstruction as
+requiring semantic review; a green pilot is not authorization to publish.
+Regression tests also verify that price/link updates reuse translations,
+new products receive translations, and removed products disappear from the
+overlay. Production source, VPS and the existing iOS validation are unchanged.

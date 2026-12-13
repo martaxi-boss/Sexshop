@@ -122,5 +122,60 @@ class TranslationOverlayTests(unittest.TestCase):
             module.translate_numeric_segment(source, lambda text, count: ["Part 99 cm."], stats)
         self.assertEqual(stats["unresolved_numeric_segment"], 1)
 
+    def test_literal_anchored_recovery_preserves_original_technical_values(self):
+        source = "Peça -12,5 cm x 3 mm, referência AB-20."
+        def infer(text, count):
+            translations = {"Peça": "Part", "referência": "reference"}
+            if text in translations:
+                return [translations[text]]
+            # Model cannot reliably reproduce the entire original phrase.
+            return ["Incorrect 99"]
+        stats = Counter()
+        self.assertEqual(module.translate_numeric_segment(source, infer, stats),
+                         "Part -12,5 cm x 3 mm, reference AB-20.")
+        self.assertEqual(stats["literal_anchored_recovery_review_required"], 1)
+        self.assertEqual(stats["unresolved_numeric_segment"], 0)
+
+    def test_anchored_recovery_fails_closed_for_invalid_prose(self):
+        source = "Peça 20 cm e 3 mm."
+        for invalid in ("", "word 99", "[[QZAA]]", "!!!", "<b>word</b>"):
+            self.assertIsNone(module.literal_anchored_candidate(
+                source, lambda text, count: [invalid]))
+        self.assertIsNone(module.literal_anchored_candidate(
+            "Existing [[QZAA]] 12", lambda text, count: ["Valid prose"]))
+        self.assertIsNone(module.literal_anchored_candidate(
+            "Sem números", lambda text, count: ["No numbers"]))
+
+    def test_clause_recovery_retains_original_number_sequence(self):
+        source = "Peça 20 cm; altura 3 mm."
+        results = {"Peça 20 cm;": "Part 20 cm;", "altura 3 mm.": "height 3 mm."}
+        def infer(text, count):
+            return [results.get(text, "Incorrect 99")]
+        stats = Counter()
+        self.assertEqual(module.translate_numeric_segment(source, infer, stats),
+                         "Part 20 cm; height 3 mm.")
+        self.assertEqual(stats["clause_recovery"], 1)
+
+    def test_catalogue_incremental_add_remove_and_price_changes(self):
+        overlay, _ = module.build_overlay(self.catalog, {}, "engine-v1", self.translate)
+        self.assertEqual(self.calls, 8)
+        self.p["price"] = 29
+        self.p["affiliateUrl"] = "https://example.invalid/revised"
+        unchanged, reused = module.build_overlay(self.catalog, overlay, "engine-v1", self.translate)
+        self.assertEqual(unchanged, overlay)
+        self.assertEqual(reused, 4)
+        self.assertEqual(self.calls, 8)
+        added = {**self.p, "id": "456", "description": "Outro artigo 10 cm"}
+        self.catalog["products"].append(added)
+        expanded, reused = module.build_overlay(self.catalog, unchanged, "engine-v1", self.translate)
+        self.assertEqual(set(expanded["entries"]), {"123", "456"})
+        self.assertEqual(reused, 4)
+        self.assertEqual(self.calls, 16)
+        self.catalog["products"] = [added]
+        reduced, reused = module.build_overlay(self.catalog, expanded, "engine-v1", self.translate)
+        self.assertEqual(set(reduced["entries"]), {"456"})
+        self.assertEqual(reused, 4)
+        self.assertEqual(self.calls, 16)
+
 if __name__=="__main__":
     unittest.main()

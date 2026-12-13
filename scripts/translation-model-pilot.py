@@ -123,6 +123,8 @@ def test_models(catalog):
         "seconds":round(time.monotonic()-begin,2),
         "peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "semantic_review": "not_performed",
+        "literal_anchored_recovery_requires_review": bool(
+            translate.numeric_recovery_stats["literal_anchored_recovery_review_required"]),
         "production_authorized":False}),flush=True)
     if rejected:
         raise ValueError("sample_integrity_rejected")

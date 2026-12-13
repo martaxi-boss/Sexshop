@@ -89,11 +89,99 @@ def restore_numeric_literals(candidate, protected):
     return result.strip()
 
 
-def translate_numeric_segment(source, infer, stats):
-    """Use actual model hypotheses, with a strictly checked masked recovery.
+# Last-resort reconstruction uses immutable original number-bearing tokens
+# (including attached signs, product-code characters and decimal punctuation).
+# Keep common language-independent technical units beside those tokens.
+# This is a separate, explicitly reviewable route, not a semantic guarantee.
+NUMERIC_ANCHOR = re.compile(
+    r"(?<!\S)\S*\d\S*(?:[ \t]+(?:mm|cm|km|m|mg|kg|g|mL|ml|L|l|"
+    r"kHz|MHz|Hz|mAh|Ah|mV|kV|V|mA|A|kW|W|Wh|kWh|"
+    r"°C|°F|°|%|MPa|kPa|Pa|bar|dB|rpm)(?=$|[\s,.;:!?)/]))?"
+)
+TECHNICAL_SEPARATOR = re.compile(r"[\s×xX+\-−–—±*/:.,;()\[\]°%]+")
 
-    No acceptance rule is weakened. If neither route preserves the source
-    values, reject the segment and let the existing release gate fail.
+
+def clause_candidate(source, infer):
+    """Retry at natural clause boundaries, retaining punctuation and order."""
+    clauses = re.split(r"(?<=[;:])\s+|(?<=,)\s+(?!\d)", source)
+    if not 2 <= len(clauses) <= 24:
+        return None
+    results = []
+    for clause in clauses:
+        if not clause:
+            continue
+        result = numeric_candidate(clause, infer(clause, 1))
+        if result is None:
+            result = numeric_candidate(clause, infer(clause, 4))
+        if result is None:
+            return None
+        results.append(result)
+    return numeric_candidate(source, [" ".join(results)])
+
+
+def literal_anchored_candidate(source, infer):
+    """Translate only surrounding prose, copying exact technical literals.
+
+    The model cannot change a protected literal because it never receives it.
+    Preserve local whitespace/punctuation and common unit symbols. Every prose
+    fragment must yield a valid model result with no added numbers. Reject
+    ambiguous markers, excessive fragmentation or any final numeric mismatch.
+    The reconstructed wording still requires semantic review before publication.
+    """
+    if NUMBER_MARKER.search(source) or "[[" in source or "]]" in source:
+        return None
+    anchors = list(NUMERIC_ANCHOR.finditer(source))
+    if not 1 <= len(anchors) <= 64:
+        return None
+    anchor_numbers = tuple(value for match in anchors
+                           for value in number_sequence(match.group()))
+    if anchor_numbers != number_sequence(source):
+        return None
+
+    def translate_prose(fragment):
+        if not fragment or TECHNICAL_SEPARATOR.fullmatch(fragment):
+            return fragment
+        if NUMBER_LITERAL.search(fragment):
+            return None
+        first = next((i for i, char in enumerate(fragment) if char.isalpha()), None)
+        if first is None:
+            return fragment
+        last = max(i for i, char in enumerate(fragment) if char.isalpha()) + 1
+        prose = fragment[first:last]
+        result = numeric_candidate(prose, infer(prose, 1))
+        if result is None:
+            result = numeric_candidate(prose, infer(prose, 4))
+        if (result is None or "[[" in result or "]]" in result
+                or re.search(r"\bQZ[A-Z]{2}\b", result, re.I)
+                or re.search(r"[\x00-\x1f\x7f<>]", result)):
+            return None
+        # The source owns punctuation at both edges of an immutable anchor.
+        # Avoid injecting punctuation at the edges of an isolated fragment.
+        result = result.strip(" \t\r\n.,;:!?")
+        if not result or not any(c.isalpha() for c in result):
+            return None
+        return fragment[:first] + result + fragment[last:]
+
+    output = []
+    end = 0
+    for anchor in anchors:
+        prose = translate_prose(source[end:anchor.start()])
+        if prose is None:
+            return None
+        output.extend((prose, anchor.group()))
+        end = anchor.end()
+    tail = translate_prose(source[end:])
+    if tail is None:
+        return None
+    output.append(tail)
+    return numeric_candidate(source, ["".join(output)])
+
+
+def translate_numeric_segment(source, infer, stats):
+    """Use model hypotheses and bounded, strictly checked recovery routes.
+
+    No acceptance rule is weakened. Reject unresolved cases instead of
+    inventing numbers or accepting incomplete translations.
     """
     first = infer(source, 1)
     result = numeric_candidate(source, first)
@@ -115,6 +203,16 @@ def translate_numeric_segment(source, infer, stats):
             if result is not None:
                 stats["protected_literal_recovery"] += 1
                 return result
+    result = clause_candidate(source, infer)
+    if result is not None:
+        stats["clause_recovery"] += 1
+        return result
+
+    result = literal_anchored_candidate(source, infer)
+    if result is not None:
+        stats["literal_anchored_recovery_review_required"] += 1
+        return result
+
     stats["unresolved_numeric_segment"] += 1
     raise ValueError("numeric_segment_integrity")
 
@@ -299,7 +397,15 @@ def argos_translator():
 
             translated = []
             for part in segment_text(text, pkg.tokenizer.encode):
-                translated.append(translate_numeric_segment(part, infer, numeric_stats))
+                try:
+                    translated.append(translate_numeric_segment(part, infer, numeric_stats))
+                except ValueError as exc:
+                    if str(exc) == "numeric_segment_integrity":
+                        direction = pkg.from_code + "-" + pkg.to_code
+                        numeric_stats["unresolved:" + direction + (
+                            ":with_digits" if NUMBER_LITERAL.search(part) else ":without_digits"
+                        )] += 1
+                    raise
             return " ".join(translated)
 
         return run
