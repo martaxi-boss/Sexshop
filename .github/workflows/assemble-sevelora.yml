@@ -48,13 +48,15 @@ jobs:
           node scripts/check-source-mirror.mjs
           node scripts/vivelavita-catalog-test.mjs
           node scripts/affiliate-navigation-smoke.mjs
-          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_sevelora_metrics.py -v
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Instalar dependencias isoladas do projeto
         run: pnpm install --frozen-lockfile
       - name: Compilar loja Next.js
         run: pnpm --dir apps/ecommerce-shop-demo build
       - name: Rastrear todas as paginas sem clicar em JavaScript
         run: node scripts/pagination-smoke.mjs
+      - name: Validar idiomas por pais, rotas explicitas e cache
+        run: node scripts/locale-smoke.mjs
       - name: Verificar HTTP, canonico e indexabilidade
         run: |
           set -euo pipefail
@@ -70,3 +72,29 @@ jobs:
           done
           test "$ready" = 1
           node scripts/smoke.mjs
+
+  retire-integrated-locale-branch:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test-and-build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Retire only merged exact release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch=seo/portugal-geo-20261213
+          head=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          if test -z "$head"; then exit 0; fi
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&head=martaxi-boss:$branch&per_page=100" | jq -e --arg head "$head" '[.[] | select(.merged_at != null and .head.sha == $head and .base.ref == "main")] | length == 1' >/dev/null
+          git fetch origin "refs/heads/$branch"
+          git merge-base --is-ancestor "$head" HEAD
+          git push --force-with-lease="refs/heads/$branch:$head" origin ":refs/heads/$branch"
+          echo SEVELORA_SOURCE_RELEASE_REF_RETIRED=PASS
