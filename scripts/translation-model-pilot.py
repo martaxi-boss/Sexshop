@@ -112,10 +112,14 @@ def test_models(catalog):
                         rejection_reasons[language + ":" + reason] += 1
             except Exception as exc:
                 rejected[language] += 1
-                rejection_reasons[language + ":" + type(exc).__name__] += 1
+                reason = "numeric_segment_integrity" if (
+                    isinstance(exc, ValueError) and str(exc) == "numeric_segment_integrity"
+                ) else type(exc).__name__
+                rejection_reasons[language + ":" + reason] += 1
     print(json.dumps({"sample_products":len(catalog["products"]),
         "attempts":dict(totals),"rejected":dict(rejected),
         "rejection_reasons":dict(rejection_reasons),
+        "numeric_recovery":dict(translate.numeric_recovery_stats),
         "seconds":round(time.monotonic()-begin,2),
         "peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "semantic_review": "not_performed",

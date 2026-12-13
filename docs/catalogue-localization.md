@@ -74,3 +74,17 @@ The archive hashes and byte counts observed in that isolated run are pinned
 for subsequent evaluation (not proof of upstream authenticity or licensing).
 The next pilot reports aggregate rejection categories without revealing text.
 Structural, editorial, license and resource gates remain unchanged.
+
+## Numeric integrity recovery
+
+Run 49171384313 translated the nine-product sample in all four languages;
+32 of 36 pairs passed and four were rejected for number mismatches. Keep
+all model versions/hashes and final validation. At every direct or pivot
+translation segment, require the ordered numeric sequence to match the
+source. First accept the top valid hypothesis, then consider alternatives
+from the same model. If needed, use reversible per-segment numeric markers,
+accepting only the exact marker identities in original order, with no added
+numbers or leftover markers. Reject unresolved cases rather than guess or
+relax the release gate. The pilot records aggregate recovery counts.
+This is structural protection, not proof of correct units, warnings,
+negation, phrasing or semantic associations; human review remains required.

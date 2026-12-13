@@ -1,4 +1,5 @@
 import copy
+from collections import Counter
 import importlib.util
 from pathlib import Path
 import unittest
@@ -74,6 +75,52 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertEqual(module.PresplitSentence().split_sentences(chunks[0]), [chunks[0]])
         with self.assertRaisesRegex(ValueError, "translation_token_limit"):
             module.segment_text("aaaa", list, max_tokens=3)
+
+    def test_numeric_candidate_requires_order_and_no_new_values(self):
+        source = "Peça 12,5 cm e 3 mm."
+        self.assertEqual(module.numeric_candidate(source, [
+            "Part 3 cm and 12.5 mm.", "Part 12.5 cm and 3 mm."
+        ]), "Part 12.5 cm and 3 mm.")
+        self.assertIsNone(module.numeric_candidate(source, ["Part 12.5 cm."]))
+        self.assertIsNone(module.numeric_candidate("Sem números", ["Part 1"]))
+        self.assertEqual(module.numeric_candidate("Peça 1,5 cm", ["Part 1.5 cm"]), "Part 1.5 cm")
+
+    def test_numeric_masks_round_trip_and_reject_ambiguity(self):
+        source = "Peça 12,5 cm e 3 mm."
+        masked, values = module.mask_numeric_literals(source)
+        self.assertEqual(masked, "Peça [[QZAA]] cm e [[QZAB]] mm.")
+        self.assertEqual(module.restore_numeric_literals(
+            "Part [[ qzaa ]] cm and [[QZAB]] mm.", values),
+            "Part 12,5 cm and 3 mm.")
+        for invalid in (
+            "Part [[QZAA]] cm.",
+            "Part [[QZAB]] cm and [[QZAA]] mm.",
+            "Part [[QZAA]] cm and [[QZAA]] mm.",
+            "Part [[QZAA]] cm and [[QZAB]] mm and 7.",
+            "Part [[QZAA]] cm and [[QZAB]] mm and [[QZAC]].",
+            "Part [[QZAA]] cm and [[QZAB]] mm and QZAC.",
+        ):
+            self.assertIsNone(module.restore_numeric_literals(invalid, values))
+        with self.assertRaisesRegex(ValueError, "ambiguous_numeric_marker"):
+            module.mask_numeric_literals("Existing [[QZAA]] 12")
+
+    def test_numeric_model_alternatives_and_protected_recovery(self):
+        stats = Counter()
+        source = "Peça 20 cm."
+        def alternative(text, count):
+            return ["Part 99 cm."] if count == 1 else ["Part 99 cm.", "Part 20 cm."]
+        self.assertEqual(module.translate_numeric_segment(source, alternative, stats), "Part 20 cm.")
+        self.assertEqual(stats["alternative_hypothesis"], 1)
+
+        def masked(text, count):
+            if "[[QZAA]]" in text:
+                return ["Part [[QZAA]] cm."]
+            return ["Part 99 cm."]
+        self.assertEqual(module.translate_numeric_segment(source, masked, stats), "Part 20 cm.")
+        self.assertEqual(stats["protected_literal_recovery"], 1)
+        with self.assertRaisesRegex(ValueError, "numeric_segment_integrity"):
+            module.translate_numeric_segment(source, lambda text, count: ["Part 99 cm."], stats)
+        self.assertEqual(stats["unresolved_numeric_segment"], 1)
 
 if __name__=="__main__":
     unittest.main()

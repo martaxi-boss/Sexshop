@@ -22,8 +22,101 @@ def source_hash(product):
                      ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
+NUMBER_LITERAL = re.compile(r"\d+(?:[.,]\d+)*")
+NUMBER_MARKER = re.compile(r"\[\s*\[\s*(QZ[A-Z]{2})\s*\]\s*\]", re.I)
+
+
+def number_sequence(value):
+    return tuple(x.replace(",", ".") for x in NUMBER_LITERAL.findall(value))
+
+
 def numbers(value):
-    return Counter(x.replace(",", ".") for x in re.findall(r"\d+(?:[.,]\d+)*", value))
+    return Counter(number_sequence(value))
+
+
+def numeric_candidate(source, candidates):
+    """Select the highest-ranked candidate preserving each segment's values.
+
+    A multiset is still checked at the final product level. At each model
+    direction require the original order as well, so two measurements cannot
+    simply exchange positions and pass the numeric gate.
+    """
+    expected = number_sequence(source)
+    for result in candidates:
+        if (isinstance(result, str) and result.strip()
+                and number_sequence(result) == expected
+                and not NUMBER_MARKER.search(result)):
+            return result.strip()
+    return None
+
+
+def mask_numeric_literals(source):
+    """Protect original numeric strings only for the bounded recovery path.
+
+    Markers have letters, not digits. Do not mask an ambiguous existing marker
+    or silently invent more labels than the bounded scheme supports.
+    """
+    if NUMBER_MARKER.search(source) or "[[" in source or "]]" in source:
+        raise ValueError("ambiguous_numeric_marker")
+    protected = {}
+
+    def mask(match):
+        i = len(protected)
+        if i >= 26 * 26:
+            raise ValueError("numeric_marker_limit")
+        label = "QZ" + chr(65 + i // 26) + chr(65 + i % 26)
+        protected[label] = match.group()
+        return "[[" + label + "]]"
+
+    return NUMBER_LITERAL.sub(mask, source), protected
+
+
+def restore_numeric_literals(candidate, protected):
+    """Restore only unambiguous markers in their original order.
+
+    Never match a missing or invented number by proximity, substitute guessed
+    values, or accept unprotected digits from the model. Whitespace/case in
+    the exact marker syntax may vary, but its identity must not.
+    """
+    if not isinstance(candidate, str) or not candidate.strip():
+        return None
+    labels = [m.group(1).upper() for m in NUMBER_MARKER.finditer(candidate)]
+    if labels != list(protected) or NUMBER_LITERAL.search(candidate):
+        return None
+    result = NUMBER_MARKER.sub(lambda m: protected[m.group(1).upper()], candidate)
+    if "[[" in result or "]]" in result or re.search(r"\bQZ[A-Z]{2}\b", result, re.I):
+        return None
+    return result.strip()
+
+
+def translate_numeric_segment(source, infer, stats):
+    """Use actual model hypotheses, with a strictly checked masked recovery.
+
+    No acceptance rule is weakened. If neither route preserves the source
+    values, reject the segment and let the existing release gate fail.
+    """
+    first = infer(source, 1)
+    result = numeric_candidate(source, first)
+    if result is not None:
+        return result
+
+    # Ask the same model for alternative hypotheses before altering the input.
+    alternatives = infer(source, 4)
+    result = numeric_candidate(source, alternatives)
+    if result is not None:
+        stats["alternative_hypothesis"] += 1
+        return result
+
+    if NUMBER_LITERAL.search(source):
+        masked, protected = mask_numeric_literals(source)
+        for candidate in infer(masked, 4):
+            restored = restore_numeric_literals(candidate, protected)
+            result = numeric_candidate(source, [restored])
+            if result is not None:
+                stats["protected_literal_recovery"] += 1
+                return result
+    stats["unresolved_numeric_segment"] += 1
+    raise ValueError("numeric_segment_integrity")
 
 def safe_translation(source, translated, brand, limit):
     if not isinstance(translated, str):
@@ -181,6 +274,8 @@ def argos_translator():
     if set(models) != set(MODEL_VERSIONS):
         raise ValueError("local_models_missing")
 
+    numeric_stats = Counter()
+
     def make_edge(pkg):
         engine = None
 
@@ -193,18 +288,25 @@ def argos_translator():
                     intra_threads=settings.intra_threads,
                     compute_type=settings.compute_type,
                 )
+            def infer(part, count):
+                # Masking can increase token count. Reject oversize recovery
+                # input instead of truncating or silently resegmenting markers.
+                if len(pkg.tokenizer.encode(part)) > MAX_SEGMENT_TOKENS:
+                    return []
+                result = translate.apply_packaged_translation(
+                    pkg, part, engine, PresplitSentence(), num_hypotheses=count)
+                return [item.value for item in result]
+
             translated = []
             for part in segment_text(text, pkg.tokenizer.encode):
-                result = translate.apply_packaged_translation(
-                    pkg, part, engine, PresplitSentence(), num_hypotheses=1)
-                if len(result) != 1 or not result[0].value.strip():
-                    raise ValueError("empty_translation_segment")
-                translated.append(result[0].value.strip())
+                translated.append(translate_numeric_segment(part, infer, numeric_stats))
             return " ".join(translated)
 
         return run
 
-    return route_translator({direction: make_edge(pkg) for direction, pkg in models.items()})
+    translator = route_translator({direction: make_edge(pkg) for direction, pkg in models.items()})
+    translator.numeric_recovery_stats = numeric_stats
+    return translator
 
 def read_json(path):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_OVERLAY_BYTES:
