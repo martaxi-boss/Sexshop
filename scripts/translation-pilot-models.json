@@ -1,31 +1,39 @@
 {
   "engine": "argostranslate==1.11.0",
   "source": "https://github.com/argosopentech/argospm-index",
-  "purpose": "isolated evaluation only; individual model licences and production hashes require review",
+  "purpose": "isolated evaluation only; archive hashes observed in run 49170946109, individual licences and production approval still require review",
   "models": [
     {
       "from": "pt",
       "to": "es",
       "version": "1.0",
-      "url": "https://argos-net.com/v1/translate-pt_es-1_0.argosmodel"
+      "url": "https://argos-net.com/v1/translate-pt_es-1_0.argosmodel",
+      "sha256": "72bdf5ef169f4321a810a03fe8639b207c925434d2abc90dfa6adc9a42197180",
+      "bytes": 67509195
     },
     {
       "from": "pt",
       "to": "en",
       "version": "1.9",
-      "url": "https://argos-net.com/v1/translate-pt_en-1_9.argosmodel"
+      "url": "https://argos-net.com/v1/translate-pt_en-1_9.argosmodel",
+      "sha256": "ae76df6f650895c16f2b582065014fab496755ca846ecb19fae81d51f332a38e",
+      "bytes": 69447231
     },
     {
       "from": "en",
       "to": "fr",
       "version": "1.9",
-      "url": "https://argos-net.com/v1/translate-en_fr-1_9.argosmodel"
+      "url": "https://argos-net.com/v1/translate-en_fr-1_9.argosmodel",
+      "sha256": "3a65ed83364f4e7b06e30f9dd823db1934899ed3ce839e63f46dc7b09dc797b4",
+      "bytes": 65472327
     },
     {
       "from": "en",
       "to": "de",
       "version": "1.3",
-      "url": "https://argos-net.com/v1/translate-en_de-1_3.argosmodel"
+      "url": "https://argos-net.com/v1/translate-en_de-1_3.argosmodel",
+      "sha256": "6cd847f0c06c9c66013e6b0932e07fd54a6d90894659c02bf6c5247b72fb25b1",
+      "bytes": 150508297
     }
   ]
 }

@@ -45,7 +45,10 @@ def prepare_models(directory):
                     or str(info.get("package_version")) != model["version"]):
                 raise ValueError("unexpected_model_identity")
             licence = bool(info.get("license") or info.get("licence"))
-        digest = hashlib.file_digest(path.open("rb"), "sha256").hexdigest()
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if digest != model["sha256"] or path.stat().st_size != model["bytes"]:
+            raise ValueError("model_hash_or_size_mismatch")
         package.install_from_path(path)
         print(json.dumps({"direction":direction,"version":model["version"],
                           "sha256":digest,"bytes":path.stat().st_size,
@@ -82,27 +85,37 @@ def test_models(catalog):
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
     translate = builder.argos_translator()
-    def segmented(text, language):
-        # The feed is plain text. Avoid silently truncating long passages.
-        segments = re.split(r"(?<=[.!?;])\s+", text)
-        if any(len(x)>1200 for x in segments):
-            raise ValueError("segment_requires_review")
-        return " ".join(translate(x,language).strip() for x in segments if x.strip())
     totals = collections.Counter()
     rejected = collections.Counter()
+    rejection_reasons = collections.Counter()
     begin = time.monotonic()
     for product in catalog["products"]:
         for language in builder.LANGUAGES:
             totals[language] += 1
             try:
-                pair={key:" ".join(segmented(product[key],language).split())
+                pair={key:" ".join(translate(product[key],language).split())
                       for key in ("name","description")}
                 if not builder.valid_pair(product,pair):
                     rejected[language] += 1
-            except Exception:
+                    reasons = set()
+                    for key in ("name", "description"):
+                        source, result = product[key], pair[key]
+                        if builder.numbers(source) != builder.numbers(result):
+                            reasons.add("number_mismatch")
+                        if product["brand"].casefold() in source.casefold() and product["brand"].casefold() not in result.casefold():
+                            reasons.add("brand_mismatch")
+                    if pair["description"].strip().casefold() == product["description"].strip().casefold():
+                        reasons.add("untranslated_description")
+                    if not reasons:
+                        reasons.add("text_integrity")
+                    for reason in reasons:
+                        rejection_reasons[language + ":" + reason] += 1
+            except Exception as exc:
                 rejected[language] += 1
+                rejection_reasons[language + ":" + type(exc).__name__] += 1
     print(json.dumps({"sample_products":len(catalog["products"]),
         "attempts":dict(totals),"rejected":dict(rejected),
+        "rejection_reasons":dict(rejection_reasons),
         "seconds":round(time.monotonic()-begin,2),
         "peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "semantic_review": "not_performed",

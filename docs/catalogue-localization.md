@@ -60,3 +60,17 @@ coverage, runtime and memory measurements and deletes its local inputs. This
 is not an approved production installation: individual model licence terms,
 repeatable dependency/model hashes, real text review, VPS resource budget,
 complete coverage and a safe synchronization workflow remain release gates.
+
+## Pilot failure diagnosis and scoped fix
+
+Run 49170946109 installed all four pinned archives but stopped with
+`local_model_direction_missing`. Argos v1.11.0 settings.py marks NONE as
+unsupported; PackageTranslation raises NotImplementedError and the language
+loader silently skips the models. The builder now uses that exact release's
+apply_packaged_translation, package tokenizer, explicit bounded sentence/word
+segments and deterministic direct/English-pivot model routes. No remote
+sentence boundary model, monkey patch, library upgrade or model change.
+The archive hashes and byte counts observed in that isolated run are pinned
+for subsequent evaluation (not proof of upstream authenticity or licensing).
+The next pilot reports aggregate rejection categories without revealing text.
+Structural, editorial, license and resource gates remain unchanged.

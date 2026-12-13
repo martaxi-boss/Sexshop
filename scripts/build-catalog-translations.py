@@ -89,15 +89,122 @@ def build_overlay(catalog, previous, engine, translate):
         raise ValueError(f"translation_coverage_failed rejected={failures} total={len(products)*len(LANGUAGES)}")
     return {"schema": 1, "sourceLanguage": "pt-PT", "engine": engine, "entries": entries}, reused
 
-def argos_translator():
-    from argostranslate import translate
-    installed = {language.code: language for language in translate.get_installed_languages()}
-    if not all(code in installed for code in ("pt", *LANGUAGES)):
-        raise ValueError("local_models_missing")
-    engines = {code: installed["pt"].get_translation(installed[code]) for code in LANGUAGES}
-    if any(engine is None for engine in engines.values()):
+# Explicit routes over the four reviewed model directions. No automatic
+# discovery of composite translations, remote providers, or identity fallback.
+ROUTES = {
+    "es": (("pt", "es"),),
+    "en": (("pt", "en"),),
+    "fr": (("pt", "en"), ("en", "fr")),
+    "de": (("pt", "en"), ("en", "de")),
+}
+MODEL_VERSIONS = {("pt", "es"): "1.0", ("pt", "en"): "1.9",
+                  ("en", "fr"): "1.9", ("en", "de"): "1.3"}
+MAX_SEGMENT_TOKENS = 120
+
+
+def segment_text(text, encode, max_tokens=MAX_SEGMENT_TOKENS):
+    """Split at sentence/word boundaries without dropping input text.
+
+    The exact package tokenizer sets the limit, not a character heuristic.
+    A single over-limit word is rejected instead of truncated.
+    """
+    if not isinstance(text, str) or not text.strip() or max_tokens < 1:
+        raise ValueError("invalid_translation_input")
+    parts = []
+    for sentence in re.split(r"(?<=[.!?;])\s+", " ".join(text.split())):
+        if len(encode(sentence)) <= max_tokens:
+            parts.append(sentence)
+            continue
+        chunk = ""
+        for word in sentence.split():
+            candidate = (chunk + " " + word).strip()
+            if len(encode(candidate)) <= max_tokens:
+                chunk = candidate
+                continue
+            if not chunk or len(encode(word)) > max_tokens:
+                raise ValueError("translation_token_limit")
+            parts.append(chunk)
+            chunk = word
+        if chunk:
+            parts.append(chunk)
+    if " ".join(parts) != " ".join(text.split()):
+        raise ValueError("translation_input_loss")
+    return parts
+
+
+def route_translator(edges):
+    if set(edges) != set(MODEL_VERSIONS) or not all(callable(e) for e in edges.values()):
         raise ValueError("local_model_direction_missing")
-    return lambda text, language: engines[language].translate(text)
+
+    def translate_text(text, language):
+        if language not in ROUTES:
+            raise ValueError("unsupported_translation_language")
+        for edge in ROUTES[language]:
+            text = edges[edge](text)
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError("empty_translation")
+        return text
+    return translate_text
+
+
+class PresplitSentence:
+    """Argos sentence-boundary interface for one already bounded segment."""
+    def split_sentences(self, text):
+        return [text]
+
+
+def argos_translator():
+    from importlib.metadata import version
+    import ctranslate2
+    from argostranslate import package, settings, translate
+    # In v1.11.0 settings.py explicitly labels NONE as unsupported.
+    # PackageTranslation.__init__ raises NotImplementedError in that mode;
+    # get_installed_languages silently skips those packages. Use the same
+    # release's apply_packaged_translation with its package tokenizer and
+    # our explicit sentence-boundary interface, without patching the library.
+    if version("argostranslate") != "1.11.0":
+        raise ValueError("unexpected_argos_version")
+    if (settings.model_provider.name != "OPENNMT" or settings.device != "cpu"
+            or settings.chunk_type.name != "NONE" or settings.debug):
+        raise ValueError("offline_engine_configuration")
+    models = {}
+    for pkg in package.get_installed_packages():
+        if pkg.type != "translate":
+            continue
+        direction = (pkg.from_code, pkg.to_code)
+        if (direction not in MODEL_VERSIONS or direction in models
+                or str(pkg.package_version) != MODEL_VERSIONS[direction]
+                or not hasattr(pkg, "tokenizer")
+                or not (pkg.package_path / "model").is_dir()):
+            raise ValueError("unexpected_local_model")
+        models[direction] = pkg
+    if set(models) != set(MODEL_VERSIONS):
+        raise ValueError("local_models_missing")
+
+    def make_edge(pkg):
+        engine = None
+
+        def run(text):
+            nonlocal engine
+            if engine is None:
+                engine = ctranslate2.Translator(
+                    str(pkg.package_path / "model"), device="cpu",
+                    inter_threads=settings.inter_threads,
+                    intra_threads=settings.intra_threads,
+                    compute_type=settings.compute_type,
+                )
+            translated = []
+            for part in segment_text(text, pkg.tokenizer.encode):
+                result = translate.apply_packaged_translation(
+                    pkg, part, engine, PresplitSentence(), num_hypotheses=1)
+                if len(result) != 1 or not result[0].value.strip():
+                    raise ValueError("empty_translation_segment")
+                translated.append(result[0].value.strip())
+            return " ".join(translated)
+
+        return run
+
+    return route_translator({direction: make_edge(pkg) for direction, pkg in models.items()})
 
 def read_json(path):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_OVERLAY_BYTES:

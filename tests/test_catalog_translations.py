@@ -52,5 +52,28 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertEqual(reused,0)
         self.assertEqual(self.calls,16)
 
+    def test_explicit_local_routes(self):
+        edges = {edge: (lambda text, edge=edge: text + ":" + "-".join(edge))
+                 for edge in module.MODEL_VERSIONS}
+        translate = module.route_translator(edges)
+        self.assertEqual(translate("texto", "es"), "texto:pt-es")
+        self.assertEqual(translate("texto", "en"), "texto:pt-en")
+        self.assertEqual(translate("texto", "fr"), "texto:pt-en:en-fr")
+        self.assertEqual(translate("texto", "de"), "texto:pt-en:en-de")
+        with self.assertRaisesRegex(ValueError, "unsupported_translation_language"):
+            translate("texto", "it")
+        edges.pop(("en", "de"))
+        with self.assertRaisesRegex(ValueError, "local_model_direction_missing"):
+            module.route_translator(edges)
+
+    def test_bounded_presplit_segments(self):
+        text = "Um dois tres. Quatro cinco seis sete oito."
+        chunks = module.segment_text(text, str.split, max_tokens=3)
+        self.assertEqual(" ".join(chunks), text)
+        self.assertTrue(all(1 <= len(p.split()) <= 3 for p in chunks))
+        self.assertEqual(module.PresplitSentence().split_sentences(chunks[0]), [chunks[0]])
+        with self.assertRaisesRegex(ValueError, "translation_token_limit"):
+            module.segment_text("aaaa", list, max_tokens=3)
+
 if __name__=="__main__":
     unittest.main()
