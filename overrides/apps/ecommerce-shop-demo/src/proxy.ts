@@ -39,13 +39,9 @@ export function proxy(request: NextRequest) {
   // matches, so it renders the not-found page with a real 404 status. A streamed page can
   // only say "not found" in its body, after the 200 has gone out.
   const path=explicit?.path??request.nextUrl.pathname;
-  const destination=request.nextUrl.clone();
-  destination.pathname=path;
   const response = !isKnownPath(path)
     ? NextResponse.rewrite(new URL("/__not-found",request.url),{request:{headers:requestHeaders}})
-    : explicit
-      ? NextResponse.rewrite(destination,{request:{headers:requestHeaders}})
-      : NextResponse.next({request:{headers:requestHeaders}});
+    : NextResponse.next({request:{headers:requestHeaders}});
   response.headers.set("Content-Security-Policy", csp);
   if(publicDocument(path)){
     response.headers.set("Content-Language",locale.language);
