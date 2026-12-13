@@ -38,8 +38,19 @@ def read_source(path):
 
 def refresh(catalog_path, output_path, engine_id, translate, max_attempts, budget_seconds):
     """Caller owns the exclusive writer lock. No content or paths in logs."""
+    if (output_path != catalog_path.with_name(catalog_path.name + ".translations.json")
+            or output_path.is_symlink()):
+        raise ValueError("invalid_sidecar")
     source, snapshot = read_source(catalog_path)
-    previous = builder.read_json(output_path) if output_path.exists() else {}
+    try:
+        previous = builder.read_json(output_path) if output_path.exists() else {}
+    except (ValueError, UnicodeError):
+        # A corrupt optional cache must not permanently stop automatic
+        # refresh. Do not ignore filesystem permission errors or symlinks.
+        if not output_path.is_file() or output_path.is_symlink():
+            raise
+        previous = {}
+        print("TRANSLATION_REFRESH_INVALID_CACHE=REBUILD")
     deadline = time.monotonic() + budget_seconds
     overlay, reused = builder.build_overlay(
         source, previous, engine_id, translate, incremental=True,
@@ -92,7 +103,6 @@ def main():
             nonlocal engine
             if engine is None:
                 engine = builder.argos_translator()
-                lazy.numeric_recovery_stats = engine.numeric_recovery_stats
             return engine(text, language)
 
         # Keep the same mutable counter for the entire worker lifetime.
@@ -102,12 +112,7 @@ def main():
             def get(self, name, default=0):
                 return engine.numeric_recovery_stats.get(name, default) if engine else default
         lazy.numeric_recovery_stats = RecoveryStats()
-
-        # Preserve the proxy across lazy initialization.
-        def translate(text, language):
-            return lazy(text, language)
-        translate.numeric_recovery_stats = RecoveryStats()
-        refresh(catalog, output, args.engine_id, translate, args.max_attempts, args.budget_seconds)
+        refresh(catalog, output, args.engine_id, lazy, args.max_attempts, args.budget_seconds)
     except Exception:
         raise SystemExit("TRANSLATION_REFRESH_FAILED") from None
     finally:

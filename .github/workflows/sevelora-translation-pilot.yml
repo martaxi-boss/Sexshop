@@ -2,7 +2,7 @@ name: Sevelora - piloto isolado de traducao local
 on:
   pull_request:
     branches: [main]
-    paths: ['scripts/build-catalog-translations.py', 'scripts/translation-model-pilot.py', 'scripts/translation-pilot-models.json', '.github/workflows/sevelora-translation-pilot.yml']
+    paths: ['scripts/build-catalog-translations.py', 'scripts/refresh-catalog-translations.py', 'scripts/translation-model-pilot.py', 'scripts/translation-pilot-models.json', '.github/workflows/sevelora-translation-pilot.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
   local-model-evaluation:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5.1.0
         with:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - name: Prepare disposable CPU evaluation and bounded public sample
+      - name: Prepare disposable CPU evaluation and one bounded public catalogue snapshot
         run: |
           set -euo pipefail
           umask 077
@@ -50,7 +50,7 @@ jobs:
             XDG_DATA_HOME="$dir/data" XDG_CACHE_HOME="$dir/cache" XDG_CONFIG_HOME="$dir/config" \
             ARGOS_PACKAGES_DIR="$dir/packages" ARGOS_MODEL_PROVIDER=OPENNMT ARGOS_DEVICE_TYPE=cpu \
             ARGOS_CHUNK_TYPE=NONE ARGOS_INTER_THREADS=1 ARGOS_INTRA_THREADS=2 ARGOS_DEBUG=0 \
-            "$dir/venv/bin/python" scripts/translation-model-pilot.py --models "$dir/models" --catalog "$dir/catalog.json"
+            "$dir/venv/bin/python" scripts/translation-model-pilot.py --models "$dir/models" --catalog "$dir/catalog.json" --scope full
       - name: Remove disposable evaluation data
         if: always()
         run: |

@@ -129,3 +129,44 @@ and provenance confirmation. The German port thread gives OPUS-MT provenance
 but does not by itself resolve all package obligations. No automatic production
 approval is inferred from the Argos source-code licence. Review attribution and
 third-party obligations before deployment. No installation or paid service.
+
+## Full-catalogue and runtime audit — 13 Dec 2026
+
+The worker candidate passed CI, browser and performance checks on
+0c5c9ae56c5579294878e3ed136609d2c5e4b5bc; run 49178930329 again passed
+36/36 structural checks, with one French pair requiring editorial review.
+VPS read-only SSH check 49170628426 at 22:10 UTC observed 7.6 GiB total RAM,
+6.0 GiB available, no swap, 27 GiB free disk and load 1.00/1.00/0.96.
+This is a point-in-time measurement, not permission to install or proof of
+capacity under concurrent load. The candidate service stays disabled.
+The publisher currently copies only the four supplier sync/health scripts;
+new translation runtime, worker, approved engine manifest and rollback need
+an explicit reviewed installation path. Do not enable by source merge alone.
+
+The upstream contributor thread for direct PT→ES 1.0 documents training
+sources including NeuLab-TedTalks and has no explicit package licence in
+its public repository. See:
+https://community.libretranslate.com/t/odd-translation-behavior-repeating-words/827?page=2
+https://github.com/bruno-viva/argos
+https://opus.nlpl.eu/datasets/NeuLab-TedTalks
+The OPUS dataset documentation refers to TED's usage policy; this is a reason
+to verify rights, not proof that the trained weights themselves are unlawful.
+German 1.3 contributor provenance is documented in
+https://community.libretranslate.com/t/german-model/99 ; OPUS-MT originals are
+CC-BY 4.0 (https://github.com/Helsinki-NLP/OPUS-MT-train/blob/master/models/README.md).
+The official Locomotive converter puts model licence and attribution into
+README rather than the metadata.json field. The pinned archive audit now
+inspects bounded package documentation and records its hash and relevant
+licence/provenance lines. Do not infer approval from a successful model run.
+
+The isolated full-catalogue evaluation reads one current public snapshot,
+checks every product/language pair, reports aggregate errors and separate
+review-required counts, and deletes its evaluation data. It runs on a
+standard public-repository runner, with no paid runner, external translation
+API, supplier secret, product-text log or translation artifact. No runtime
+or model change in this evaluation. Added end-to-end file tests with
+synthetic 300-product snapshots: replacing 150 IDs, updating prices,
+removing IDs, stale input, source changes mid-batch, and corrupt/symlinked
+sidecars. Invalid optional JSON cache is rebuilt from the authoritative
+source, never by changing the source. Semantic and commercial release gates
+remain open. No production modification.
