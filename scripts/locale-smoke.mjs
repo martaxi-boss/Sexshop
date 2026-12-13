@@ -36,7 +36,12 @@ try{
   const path="/"+prefix+"/inicio";
   const home=await page(path,"DE",lang,indexable?path:"/",!indexable);
   assert.ok(home.includes('href="/'+prefix+'/catalogo"'));
-  if(indexable){assert.ok(home.includes('hreflang="pt-PT"'));assert.ok(home.includes('hreflang="es-ES"'));assert.ok(home.includes('hreflang="x-default"'))}
+  if(indexable){
+   const links=[...home.matchAll(/<link\b[^>]*>/gi)].map(m=>m[0]);
+   for(const [code,destination] of [["pt-PT","/pt/inicio"],["es-ES","/es/inicio"],["x-default","/"]]){
+    assert.ok(links.some(link=>link.toLowerCase().includes('hreflang="'+code.toLowerCase()+'"')&&link.includes('href="'+origin+destination+'"')),code+" alternate URL");
+   }
+  }
   const cat="/"+prefix+"/catalogo",h=await page(cat,"PT",lang,indexable?cat:"/catalogo",!indexable);
   assert.ok(h.includes('href="/'+prefix+'/produto/'));
   const id=data.products[0].id,detail="/produto/"+id;
