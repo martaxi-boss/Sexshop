@@ -39,7 +39,10 @@ try{
   if(indexable){
    const links=[...home.matchAll(/<link\b[^>]*>/gi)].map(m=>m[0]);
    for(const [code,destination] of [["pt-PT","/pt/inicio"],["es-ES","/es/inicio"],["x-default","/"]]){
-    assert.ok(links.some(link=>link.toLowerCase().includes('hreflang="'+code.toLowerCase()+'"')&&link.includes('href="'+origin+destination+'"')),code+" alternate URL");
+    assert.ok(links.some(link=>{
+     const href=link.match(/\bhref="([^"]+)"/i)?.[1];
+     return link.toLowerCase().includes('hreflang="'+code.toLowerCase()+'"')&&href&&new URL(href).href===new URL(origin+destination).href;
+    }),code+" alternate URL");
    }
   }
   const cat="/"+prefix+"/catalogo",h=await page(cat,"PT",lang,indexable?cat:"/catalogo",!indexable);
