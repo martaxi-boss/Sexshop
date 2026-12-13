@@ -32,13 +32,13 @@ jobs:
       NEXT_PUBLIC_SITE_URL: "https://sevelora.eu"
       NEXT_PUBLIC_LAUNCH: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6.1.1
         with:
           version: "12.14.0"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "26"
           cache: pnpm
@@ -81,7 +81,7 @@ jobs:
       contents: write
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
       - name: Retire only merged exact release branch
@@ -89,7 +89,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          branch=seo/portugal-geo-20261213
+          branch=fix/seo-final-20261213
           head=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
           if test -z "$head"; then exit 0; fi
           [[ "$head" =~ ^[0-9a-f]{40}$ ]]

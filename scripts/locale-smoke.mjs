@@ -50,6 +50,23 @@ try{
   const id=data.products[0].id,detail="/produto/"+id;
   await page("/"+prefix+detail,"PT",lang,detail,true);
  }
+ // Indexed Portuguese and Spanish landing pages must not share an identical title.
+ const expectedTitles=[
+  ["/pt/catalogo","pt-PT","Catálogo de artigos íntimos · Sex Shop | Sevelora"],
+  ["/es/catalogo","es","Catálogo de juguetes sexuales · Sex Shop | Sevelora"],
+  ["/pt/categoria/masturbadores","pt-PT","Masturbadores para homem · Sex Shop | Sevelora"],
+  ["/es/categoria/masturbadores","es","Masturbadores masculinos · Sex Shop | Sevelora"]
+ ];
+ const titles=new Set();
+ for(const [path,lang,expected] of expectedTitles){
+  const html=await page(path,"DE",lang,path);
+  const title=html.match(/<title>([^<]*)<\/title>/)?.[1];
+  assert.equal(title,expected,path+" title");
+  assert.ok(html.includes('property="og:title" content="'+expected+'"'),path+" social title");
+  assert.ok(!titles.has(title),path+" duplicate title");
+  titles.add(title);
+ }
+ console.log("LOCALIZED_SEO_TITLES=PASS unique="+titles.size);
  const independent=await page("/categoria/vitalidade-sexual","FR","pt-PT","/categoria/vitalidade-sexual",true);
  assert.ok(!independent.includes('"@type":"Offer"'));
  for(const path of ["/pt/inicio","/es/inicio","/pt/catalogo","/es/catalogo"]){
