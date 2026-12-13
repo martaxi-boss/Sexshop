@@ -2,7 +2,7 @@ import {localeContext} from "@/lib/sevelora-locale-server";
 import {translate,localizedHref} from "@/lib/sevelora-locale";
 import {getImageProps} from "next/image";
 import {localizedMetadata,homeDescription,safeJsonLd} from "@/lib/sevelora-seo";
-import {getCatalog} from "@/lib/sevelora-catalog-server";
+import {getLocalizedCatalog} from "@/lib/sevelora-catalog-server";
 import {productCategories} from "@/lib/sevelora-data";
 import {matchesCategory} from "@/lib/sevelora-products";
 import {ProductCard} from "@/components/sevelora-product-card";
@@ -12,7 +12,7 @@ export async function generateMetadata(){const m=localizedMetadata(await localeC
 
 export default async function Home(){
  const ctx=await localeContext(),t=(s:string)=>translate(ctx.language,s),href=(s:string)=>localizedHref(ctx.prefix,s);
- const catalog=await getCatalog();
+ const catalog=await getLocalizedCatalog(ctx.language);
  const available=catalog.products.filter(p=>p.inStock);
  const featured=available.slice(0,4);
  const shown=productCategories.filter(c=>!catalog.products.length||catalog.products.some(p=>matchesCategory(p,c.slug)));

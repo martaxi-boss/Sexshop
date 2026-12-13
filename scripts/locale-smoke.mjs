@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
+import {createHash} from "node:crypto";
 import {mkdtemp,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
@@ -8,6 +9,16 @@ import {createFixture} from "./vivelavita-fixture.mjs";
 
 const data=createFixture(),dir=await mkdtemp(join(tmpdir(),"sevelora-locale-")),fixture=join(dir,"catalog.json");
 await writeFile(fixture,JSON.stringify(data));
+const textFor=(p,language)=>({
+ es:{name:"Artículo de prueba "+p.id,description:"Descripción de prueba "+p.id},
+ en:{name:"Test item "+p.id,description:"Test description "+p.id},
+ fr:{name:"Article de test "+p.id,description:"Description de test "+p.id},
+ de:{name:"Testartikel "+p.id,description:"Testbeschreibung "+p.id}
+})[language]||{name:p.name,description:p.description};
+const sourceHash=p=>createHash("sha256").update(JSON.stringify([p.name,p.description,p.brand])).digest("hex");
+const overlay={schema:1,sourceLanguage:"pt-PT",engine:"synthetic-tests-only",entries:Object.fromEntries(data.products.map(p=>[p.id,{sourceHash:sourceHash(p),translations:Object.fromEntries(["es","en","fr","de"].map(lang=>[lang,textFor(p,lang)]))}]))};
+const overlayPath=fixture+".translations.json";
+await writeFile(overlayPath,JSON.stringify(overlay));
 const origin=process.env.NEXT_PUBLIC_SITE_URL||"https://sevelora.eu",base="http://127.0.0.1:3013";
 const server=spawn(process.execPath,[resolve("apps/ecommerce-shop-demo/node_modules/next/dist/bin/next"),"start","--port","3013","--hostname","127.0.0.1"],{
  cwd:resolve("apps/ecommerce-shop-demo"),env:{...process.env,VIVELAVITA_CATALOG_PATH:fixture,SEVELORA_GEO_LANGUAGE_ENABLED:"true"},stdio:["ignore","pipe","pipe"]
@@ -29,7 +40,22 @@ try{
  assert.ok(ready,logs);
  for(const [country,lang] of [["PT","pt-PT"],["ES","es"],["FR","fr"],["DE","de"],["GB","en"],["BR","en"],["ZZ","en"]]){
   await page("/",country,lang,"/");
-  await page("/catalogo",country,lang,"/catalogo");
+  const catalog=await page("/catalogo",country,lang,"/catalogo");
+  const p=data.products[0],expected=textFor(p,lang);
+  assert.ok(catalog.includes(expected.name),"localized catalogue "+lang);
+  const detail=await page("/produto/"+p.id,country,lang,"/produto/"+p.id);
+  assert.ok(detail.includes('<h1 lang="'+lang+'">'+expected.name+'</h1>'),"localized product title "+lang);
+  assert.ok(detail.includes('<p lang="'+lang+'">'+expected.description+'</p>'),"localized description "+lang);
+  assert.ok(detail.includes(p.affiliateUrl.replaceAll("&","&amp;")),"unchanged merchant URL "+lang);
+  const response=await fetch(base+"/api/catalogo?lang="+encodeURIComponent(lang));
+  assert.equal(response.status,200);
+  const api=await response.json(),item=api.products.find(x=>x.id===p.id);
+  assert.equal(item.name,expected.name);
+  assert.equal(item.description,expected.description);
+  for(const key of ["affiliateUrl","image","price","currency","inStock","brand","categories","subcategories"])assert.deepEqual(item[key],p[key],key+" untouched");
+  const q=encodeURIComponent(expected.name);
+  const filtered=await page("/catalogo?q="+q,country,lang,"/catalogo");
+  assert.ok(filtered.includes(expected.name),"localized server search "+lang);
  }
  for(const [prefix,lang] of [["pt","pt-PT"],["es","es"],["fr","fr"],["de","de"],["en","en"]]){
   const indexable=prefix==="pt"||prefix==="es";
@@ -48,7 +74,12 @@ try{
   const cat="/"+prefix+"/catalogo",h=await page(cat,"PT",lang,indexable?cat:"/catalogo",!indexable);
   assert.ok(h.includes('href="/'+prefix+'/produto/'));
   const id=data.products[0].id,detail="/produto/"+id;
-  await page("/"+prefix+detail,"PT",lang,detail,true);
+  const product=await page("/"+prefix+detail,"PT",lang,detail,true);
+  assert.ok(product.includes('<h1 lang="'+lang+'">'+textFor(data.products[0],lang).name+'</h1>'),"explicit product language");
+  const category=data.products[0].categories[0];
+  const categoryPath="/"+prefix+"/categoria/"+category;
+  const categoryHtml=await page(categoryPath,"PT",lang,indexable?categoryPath:"/categoria/"+category,!indexable);
+  assert.ok(categoryHtml.includes(textFor(data.products[0],lang).name),"localized category");
  }
  // Indexed Portuguese and Spanish landing pages must not share an identical title.
  const expectedTitles=[
@@ -72,5 +103,14 @@ try{
  for(const path of ["/pt/inicio","/es/inicio","/pt/catalogo","/es/catalogo"]){
   const txt=await(await fetch(base+"/sitemap.txt")).text();assert.ok(txt.split("\n").includes(origin+path));
  }
+ const first=data.products[0];
+ overlay.entries[first.id].sourceHash="invalidated-source-text";
+ await writeFile(overlayPath,JSON.stringify(overlay));
+ let fallback=await (await fetch(base+"/api/catalogo?lang=es")).json();
+ assert.equal(fallback.products.find(x=>x.id===first.id).name,first.name,"stale translation rejected");
+ await writeFile(overlayPath,"not-json");
+ fallback=await (await fetch(base+"/api/catalogo?lang=es")).json();
+ assert.equal(fallback.products.find(x=>x.id===first.id).name,first.name,"malformed overlay fails closed");
+ console.log("LOCALIZED_PRODUCT_CONTENT=PASS synthetic fixtures; source identity and offers preserved");
  console.log("LOCALE_COUNTRY_AND_EXPLICIT_ROUTES=PASS");
 }finally{server.kill("SIGTERM");await rm(dir,{recursive:true,force:true})}

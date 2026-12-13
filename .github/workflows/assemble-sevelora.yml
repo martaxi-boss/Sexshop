@@ -89,7 +89,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          branch=fix/seo-final-20261213
+          branch=fix/catalogue-localization-20261213
           head=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
           if test -z "$head"; then exit 0; fi
           [[ "$head" =~ ^[0-9a-f]{40}$ ]]
