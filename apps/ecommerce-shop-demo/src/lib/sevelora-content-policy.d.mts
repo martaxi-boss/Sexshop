@@ -4,3 +4,6 @@ export const contentSite:string;
 export const contentEngine:string;
 export const approvedMode:string;
 export function projectContent(p:Product):{id:string,text:{name:string,description:string},protected:string[]};
+
+export function rawSourceHash(p:Product):string;
+export function projectText(text:string):string;

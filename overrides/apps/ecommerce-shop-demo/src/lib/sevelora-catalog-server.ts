@@ -1,7 +1,7 @@
 import 'server-only';
 import { lstat, readFile } from 'node:fs/promises';
 import { localizeContent } from './core-content-localization.mjs';
-import { contentPolicy, contentSite, contentEngine, approvedMode, projectContent } from './sevelora-content-policy.mjs';
+import { contentPolicy, contentSite, contentEngine, approvedMode, projectContent, rawSourceHash } from './sevelora-content-policy.mjs';
 import type {Language} from './sevelora-locale';
 import { connection } from 'next/server';
 import { cache } from 'react';
@@ -34,9 +34,12 @@ export const getLocalizedCatalog=cache(async function(language:Language):Promise
   const bytes=await readFile(/* turbopackIgnore: true */ path);
   if(bytes.length>maxOverlayBytes)return catalog;
   const overlay:unknown=JSON.parse(bytes.toString("utf8"));
-  if(!record(overlay)||overlay.mode!==approvedMode||overlay.production_authorized!==true)return catalog;
+  if(!record(overlay)||overlay.mode!==approvedMode||overlay.production_authorized!==true||overlay.initial_full_approval!==true||!record(overlay.entries))return catalog;
+  const entries=overlay.entries;
   return {...catalog,products:catalog.products.map(p=>{
    try{
+    const row=Object.hasOwn(entries,p.id)?entries[p.id]:null;
+    if(!record(row)||row.rawSourceHash!==rawSourceHash(p))return p;
     const view=localizeContent(contentPolicy,contentSite,contentEngine,projectContent(p),language,overlay);
     if(view.language!==language)return p;
     return {...p,name:view.text.name,description:view.text.description,contentLanguage:language};
