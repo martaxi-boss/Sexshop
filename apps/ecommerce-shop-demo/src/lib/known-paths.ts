@@ -1,19 +1,9 @@
-import { collections } from "./catalog/collections";
-import { products } from "./catalog/products";
-import { policies } from "./policies";
+// O proxy recebe o caminho normalizado de uma rota linguística válida.
+// As antigas famílias de rotas do tema não pertencem ao catálogo atual.
+// Uma rota localizada que continua com prefixo não foi reconhecida pela política de idioma.
+const retired = /^\/(?:products|collections|policies)(?:\/|$)/;
+const unrecognizedLocale = /^\/[^/]+\/(?:inicio|catalogo|guias|sobre|afiliacao|categoria\/[^/]+|produto\/[^/]+)\/?$/;
 
-// The handles each dynamic route can show. src/proxy.ts reads this to answer an unknown one
-// with a 404 status: a streamed page can only say "not found" in its body, after a 200.
-const known: Record<string, ReadonlySet<string>> = {
-  products: new Set(products.map((product) => product.handle)),
-  collections: new Set(collections.map((collection) => collection.handle)),
-  policies: new Set(policies.map((policy) => policy.slug)),
-};
-
-/** False only for /products/x, /collections/x and /policies/x where x doesn't exist. */
 export function isKnownPath(pathname: string): boolean {
-  const match = /^\/(products|collections|policies)\/([^/]+)\/?$/.exec(pathname);
-  if (!match) return true;
-  const [, route = "", handle = ""] = match;
-  return known[route]?.has(decodeURIComponent(handle)) ?? true;
+  return !retired.test(pathname) && !unrecognizedLocale.test(pathname);
 }

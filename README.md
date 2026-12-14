@@ -6,7 +6,8 @@ Montra editorial de afiliação em português de Portugal. Produção: https://s
 
 ## Desenvolvimento e validação
 - Node 26 e pnpm fixado pelo projeto; `pnpm install --frozen-lockfile`.
-- Fonte de personalização em `overrides/apps/ecommerce-shop-demo`, espelho em `apps/ecommerce-shop-demo`.
+- Fonte de personalização em `overrides/apps/ecommerce-shop-demo`, espelho em `apps/ecommerce-shop-demo`. Sincronizar exclusivamente com `bash scripts/assemble-sevelora.sh`; não voltar a importar o tema demonstrativo.
+- `pnpm audit --audit-level low` verifica avisos conhecidos de dependências; a auditoria não substitui análise de segurança do código. Não publicar com falhas por resolver.
 - `node scripts/vivelavita-catalog-test.mjs`, `node scripts/affiliate-navigation-smoke.mjs`, `pnpm --dir apps/ecommerce-shop-demo build`, `node scripts/pagination-smoke.mjs`.
 - `node scripts/vivelavita-fixture.mjs /tmp/sevelora-fixture.json` gera dados sintéticos sem feed privado. Definir VIVELAVITA_CATALOG_PATH para a fixture e executar `node scripts/smoke.mjs` contra o servidor isolado.
 

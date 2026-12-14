@@ -65,6 +65,11 @@ console.log("PASS retired categories redirect");
 const r404=await fetch(base+"/categorias/nao-existe");
 assert.equal(r404.status,404);
 console.log("PASS 404 invalid route");
+for(const path of ["/products","/products/removed-example","/collections/all","/policies/privacy","/zz/inicio","/zz/catalogo","/zz/categoria/estimuladores","/zz/produto/165763"]){
+  const response=await fetch(base+path,{redirect:"manual"});
+  assert.equal(response.status,404,"Retired demo or invalid language route must return 404: "+path);
+}
+console.log("PASS retired demo routes and unknown locale prefixes return 404");
 const robots=await (await fetch(base+"/robots.txt")).text();
 if(launch){
  assert.ok(robots.includes("Allow: /")&&!robots.split("\n").some(line=>line.trim()==="Disallow: /"),"Production robots must allow indexing");

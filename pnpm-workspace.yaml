@@ -6,8 +6,6 @@ packages:
 # turbo is pinned in the root package.json instead: the Dockerfile reads it from there.
 catalog:
   "@biomejs/biome": 2.5.15
-  "@nuvui/icons": 0.1.0
-  "@nuvui/react": 0.7.0
   "@opentelemetry/api": 1.9.1
   "@opentelemetry/api-logs": 0.223.0
   "@opentelemetry/instrumentation": 0.223.0
@@ -23,17 +21,12 @@ catalog:
   postcss: 8.5.30
   react: 19.3.1
   react-dom: 19.3.1
-  sass: 1.105.2
   server-only: 0.0.1
   stylelint: 17.16.0
   stylelint-config-standard-scss: 17.0.0
   typescript: 7.0.2
-  valibot: 1.5.0
 
-# Install scripts are denied unless listed here (strictDepBuilds is on by default).
-# Review a package's script before setting it to true.
-allowBuilds:
-  "@parcel/watcher": false
+# Install scripts remain denied by the default strictDepBuilds policy.
 
 # Supply chain: a version must be a day old before it can be installed, and a package
 # whose new version lost the provenance its previous version had is refused.

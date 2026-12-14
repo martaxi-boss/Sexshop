@@ -6,3 +6,7 @@
 - A informação original do fornecedor e os guias extensos permanecem em português; nunca alterar nomes, preços, descrições, imagens ou links do feed para simular tradução. As restantes variantes explícitas não entram no sitemap; canonical original e noindex.
 - Métricas locais: pedidos HTTP observados, não pessoas únicas, cliques GSC ou vendas. Comparação semanal só quando os registos retidos permitem; rotas explícitas não indicam o país real. Search Console e relatórios ViveLaVita são fontes separadas.
 - DB-IP: https://db-ip.com/ (atribuição no rodapé quando ativo). A tabela local é gerada offline; atualizar por release validada. Não guardar IPs de visitantes nesta tabela ou nos relatórios agregados.
+
+## Evidência e validação contínua
+
+A auditoria técnica de 13/12/2026 confirmou 333 URLs XML/TXT e rastreio técnico sem erros, conforme [49170708479](https://github.com/martaxi-boss/VPS/actions/runs/49170708479). A indexação efetiva, a última leitura de cada sitemap e o estado CrUX devem ser confirmados no Search Console e em dados reais; não presumir aceitação do XML pela resposta HTTP. A evidência anterior fica no histórico Git.
