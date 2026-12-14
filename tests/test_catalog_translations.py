@@ -109,6 +109,13 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertFalse(module.safe_translation(source,"Kiiroo Onix+ et Pearl2+ avec IPX7.","Kiiroo",500))
         self.assertIsNone(module.valid_brand_result(source,"Kiiroo Ônix+ et Pearl2+ avec IPX8.","Kiiroo"))
         self.assertTrue(module.safe_translation(source,"Kiiroo Ônix+ et Pearl2+ avec IPX7.","Kiiroo",500))
+        masked, protected = module.mask_references(source)
+        self.assertEqual(module.restore_references(masked.replace(" e "," et ").replace(" com "," avec "),
+                                                   protected),
+                         "Kiiroo Ônix+ et Pearl2+ avec IPX7.")
+        self.assertIsNone(module.restore_references("Kiiroo [[RFAA]] et [[RFAA]] avec [[RFAC]].",
+                                                    protected))
+        self.assertIsNone(module.restore_references("Kiiroo [[RFAA]] et [[RFAB]].",protected))
 
     def test_numeric_masks_round_trip_and_reject_ambiguity(self):
         source = "Peça 12,5 cm e 3 mm."
