@@ -132,16 +132,39 @@ def collect(directory):
                       "semantic_review":"not_performed","production_authorized":False}), flush=True)
 
 
-def full_context_segments(text, brand, encode, max_tokens=MAX_INPUT):
-    """Keep complete sentences, never cut a protected brand or a long clause."""
+# Preserve common Portuguese abbreviations before sentence splitting.
+# A decimal period does not match the whitespace boundary in the first
+# place. Keep initials, measurements and multiword brand spans intact.
+ABBREVIATION_END = re.compile(
+    r"(?:\b(?:sr|sra|dr|dra|prof|eng|ex|pág|fig|aprox|art|ref|n|núm|vol|cm|mm|mg|ml|kg)\.|\bp\.\s*ex\.|\b[A-Z]\.)$",
+    re.I,
+)
+
+
+def full_context_segments(text, brand, encode, max_tokens=MAX_INPUT, *, sentence_first=False):
+    """Split at natural boundaries; never cut a protected brand or a clause.
+
+    M2M100 is sentence-trained. For descriptions, keep each sentence even
+    when the entire paragraph happens to fit the token budget. The former
+    packed-context path is retained for short titles and explicit controls.
+    Fail closed on a sentence that exceeds the real tokenizer limit.
+    """
     text = " ".join(text.split())
-    if not text or not 1 <= max_tokens <= MAX_INPUT:
+    if not text or len(text)>12000 or not 1 <= max_tokens <= MAX_INPUT:
         raise ValueError("quality_source_invalid")
-    if len(encode(text)) <= max_tokens:
+    if not sentence_first and len(encode(text)) <= max_tokens:
         return [text]
     spans = builder.brand_spans(text, brand)
-    boundaries = [m.start() for m in re.finditer(r"(?<=[.!?;])\s+", text)
-                  if not any(s.start() <= m.start() < s.end() for s in spans)]
+    boundaries = []
+    for m in re.finditer(r"(?<=[.!?;])\s+",text):
+        stop = m.start()
+        if any(s.start() <= stop < s.end() for s in spans):
+            continue
+        if sentence_first and text[stop-1]==".":
+            prefix = text[max(0,stop-32):stop]
+            if ABBREVIATION_END.search(prefix):
+                continue
+        boundaries.append(stop)
     sentences, start = [], 0
     for end in boundaries + [len(text)]:
         part = text[start:end].strip()
@@ -152,6 +175,9 @@ def full_context_segments(text, brand, encode, max_tokens=MAX_INPUT):
     for sentence in sentences:
         if len(encode(sentence)) > max_tokens:
             raise ValueError("quality_sentence_too_long")
+        if sentence_first:
+            parts.append(sentence)
+            continue
         candidate = (current+" "+sentence).strip()
         if len(encode(candidate)) > max_tokens:
             parts.append(current)
@@ -160,7 +186,8 @@ def full_context_segments(text, brand, encode, max_tokens=MAX_INPUT):
             current = candidate
     if current:
         parts.append(current)
-    if (not 1 <= len(parts) <= 64 or " ".join(parts) != text
+    if (not 1 <= len(parts) <= 128 or " ".join(parts) != text
+            or builder.number_sequence(" ".join(parts)) != builder.number_sequence(text)
             or sum(builder.brand_count(p,brand) for p in parts) != builder.brand_count(text,brand)):
         raise ValueError("quality_context_split")
     return parts
@@ -189,11 +216,19 @@ def exact_candidate(source, candidates, brand, *, stats=None, stage="direct"):
     return None
 
 
-def context_candidate(source, brand, encode, infer, *, stats=None):
-    """Try model hypotheses on intact context; no fragment reconstruction."""
+def context_candidate(source, brand, encode, infer, *, stats=None, sentence_first=False):
+    """Try complete sentences; never reconstruct from literal fragments."""
     stats = Counter() if stats is None else stats
     parts, methods = [], Counter()
-    for segment in full_context_segments(source,brand,encode):
+    segments = full_context_segments(source,brand,encode,sentence_first=sentence_first)
+    stats["context:segments"] += len(segments)
+    if len(segments)>1:
+        stats["context:multisegment_fields"] += 1
+    for segment in segments:
+        token_count = len(encode(segment))
+        bucket = ("le_64" if token_count<=64 else "le_128" if token_count<=128 else
+                  "le_256" if token_count<=256 else "le_512")
+        stats["context:segment_tokens_"+bucket] += 1
         result = exact_candidate(segment,infer(segment),brand,stats=stats,stage="plain")
         if result is not None:
             methods["direct"] += 1
@@ -223,6 +258,7 @@ def context_candidate(source, brand, encode, infer, *, stats=None):
                 except ValueError:
                     stats["numeric_marker:source_invalid"] += 1
         if result is None:
+            stats["context:rejected_segment_tokens_"+bucket] += 1
             raise ValueError("quality_direct_integrity")
         parts.append(result)
     final = exact_candidate(" ".join(source.split()),[" ".join(parts)],brand,
@@ -413,7 +449,7 @@ def diagnose(directory):
     catalog = pilot.sample_catalog(directory/"catalog.json","brand-detail")
     fingerprint = hashlib.sha256(json.dumps(
         catalog["products"],ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-    totals, failure_details, reasons = Counter(), Counter(), Counter()
+    totals, failure_details, reasons, context_details = Counter(), Counter(), Counter(), Counter()
     started = time.monotonic()
     for index,product in enumerate(catalog["products"],1):
         for language in LANGUAGES:
@@ -424,7 +460,8 @@ def diagnose(directory):
                 before = direct.stats.copy()
                 try:
                     pair[field], _ = context_candidate(product[field],product["brand"],direct.encode,
-                        lambda text:direct.infer(text,language),stats=stats)
+                        lambda text:direct.infer(text,language),stats=stats,
+                        sentence_first=field=="description")
                     totals[language+":"+field+":structural_candidate"] += 1
                 except Exception as exc:
                     code = str(exc) if isinstance(exc,ValueError) and str(exc) in {
@@ -434,6 +471,9 @@ def diagnose(directory):
                     totals[language+":"+field+":rejected"] += 1
                     for reason,count in (stats+(direct.stats-before)).items():
                         failure_details[language+":"+field+":"+reason] += count
+                for reason,count in stats.items():
+                    if reason.startswith("context:"):
+                        context_details[language+":"+field+":"+reason] += count
             if builder.valid_pair(product,pair):
                 totals["structural_pairs"] += 1
             else:
@@ -445,7 +485,8 @@ def diagnose(directory):
                               "products":len(catalog["products"])}),flush=True)
     print(json.dumps({"quality_direct_diagnosis":dict(totals),"snapshot_sha256":fingerprint,
                       "rejection_reasons":dict(reasons),"failed_field_diagnostics":dict(failure_details),
-                      "decoder_totals":dict(direct.stats),"semantic_review":"not_performed",
+                      "decoder_totals":dict(direct.stats),"context_diagnostics":dict(context_details),
+                      "description_policy":"sentence_first","semantic_review":"not_performed",
                       "production_authorized":False,"seconds":round(time.monotonic()-started,2),
                       "peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}),flush=True)
     if totals["unresolved_pairs"]:
@@ -510,7 +551,8 @@ def compare(directory, review_output=None):
             for field in FIELDS:
                 candidate[field], field_methods = context_candidate(
                     product[field],product["brand"],direct.encode,
-                    lambda text:direct.infer(text,language))
+                    lambda text:direct.infer(text,language),
+                    sentence_first=field=="description")
                 used.update(field_methods)
             if not builder.valid_pair(product,candidate):
                 raise ValueError("quality_direct_pair_invalid")

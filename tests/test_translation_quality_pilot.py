@@ -108,6 +108,45 @@ class QualityPilotTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"quality_sentence_too_long"):
             q.full_context_segments("Um dois três quatro cinco.","Marca",str.split,max_tokens=3)
 
+    def test_sentence_first_does_not_pack_short_paragraphs(self):
+        source="Artigo Marca de 20 cm. Contém 2 peças Marca."
+        self.assertEqual(q.full_context_segments(source,"Marca",str.split),[source])
+        self.assertEqual(q.full_context_segments(source,"Marca",str.split,sentence_first=True),
+                         ["Artigo Marca de 20 cm.","Contém 2 peças Marca."])
+        def infer(text):
+            return {
+                "Artigo Marca de 20 cm.":["Item Marca measuring 20 cm."],
+                "Contém 2 peças Marca.":["Contains 2 Marca parts."]
+            }.get(text,["Item Marca measuring 20 cm."])
+        with self.assertRaisesRegex(ValueError,"quality_direct_integrity"):
+            q.context_candidate(source,"Marca",str.split,infer)
+        stats=q.Counter()
+        result,methods=q.context_candidate(source,"Marca",str.split,infer,
+                                           sentence_first=True,stats=stats)
+        self.assertEqual(result,"Item Marca measuring 20 cm. Contains 2 Marca parts.")
+        self.assertEqual(methods,{"direct":2})
+        self.assertEqual(stats["context:segments"],2)
+        self.assertEqual(q.builder.number_sequence(result),("20","2"))
+
+    def test_sentence_first_protects_abbreviations_brands_and_decimals(self):
+        source="Ref. Marca. Teste: 2,5 cm. Outra peça."
+        parts=q.full_context_segments(source,"Marca. Teste",str.split,sentence_first=True)
+        self.assertEqual(parts,["Ref. Marca. Teste: 2,5 cm. Outra peça."])
+        self.assertEqual(" ".join(parts),source)
+        source="Marca. Teste mede 2,5 metros. Outra peça."
+        parts=q.full_context_segments(source,"Marca. Teste",str.split,sentence_first=True)
+        self.assertEqual(parts,["Marca. Teste mede 2,5 metros.","Outra peça."])
+        self.assertEqual(q.builder.number_sequence(" ".join(parts)),("2.5",))
+
+    def test_sentence_first_does_not_accept_missing_brand_or_wrong_numbers(self):
+        source="Marca mede 20 cm. Contém 2 peças Marca."
+        def infer(text):
+            return ["Marca measures 20 cm."] if text=="Marca mede 20 cm." else ["Contains 9 pieces."]
+        stats=q.Counter()
+        with self.assertRaisesRegex(ValueError,"quality_direct_integrity"):
+            q.context_candidate(source,"Marca",str.split,infer,sentence_first=True,stats=stats)
+        self.assertEqual(stats["context:rejected_segment_tokens_le_64"],1)
+
     def test_candidate_rejects_lost_complete_term_and_numeric_order(self):
         self.assertIsNone(q.exact_candidate("X peça.","example.".splitlines(),"X"))
         self.assertIsNone(q.exact_candidate("10 cm, 20 mm.",["20 mm, 10 cm."],"Marca"))
