@@ -27,7 +27,11 @@ NUMBER_MARKER = re.compile(r"\[\s*\[\s*(QZ[A-Z]{2})\s*\]\s*\]", re.I)
 
 
 def number_sequence(value):
-    return tuple(x.replace(",", ".") for x in NUMBER_LITERAL.findall(value))
+    # A three-digit tail is ambiguous across locales: PT 1.000 is one
+    # thousand, while FR 1,000 is one with three decimal places. Keep its
+    # separator literal instead of silently treating the two as equivalent.
+    return tuple(x if re.fullmatch(r"\d{1,3}[.,]\d{3}", x)
+                 else x.replace(",", ".") for x in NUMBER_LITERAL.findall(value))
 
 
 def numbers(value):
