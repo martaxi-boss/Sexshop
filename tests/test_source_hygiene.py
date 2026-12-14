@@ -107,6 +107,10 @@ class SourceHygiene(unittest.TestCase):
         manifest = json.loads((APP / "package.json").read_text())
         dependencies = set(manifest.get("dependencies", {})) | set(manifest.get("devDependencies", {}))
         self.assertFalse(dependencies & {"@nuvui/icons", "@nuvui/react", "valibot", "sass"})
+        root_manifest = json.loads((ROOT / "package.json").read_text())
+        self.assertFalse(set(root_manifest.get("devDependencies", {})) &
+                         {"stylelint", "stylelint-config-standard-scss"})
+        self.assertNotIn("stylelint", root_manifest["scripts"]["lint"])
         lock = (ROOT / "pnpm-lock.yaml").read_text()
         self.assertNotIn("@nuvui/", lock)
         for parent in (APP, OVERLAY):
