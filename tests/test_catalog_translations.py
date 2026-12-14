@@ -90,6 +90,13 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertEqual(module.numeric_candidate("Até 1.000 modos", ["Jusqu'à 1.000 modes"]),
                          "Jusqu'à 1.000 modes")
 
+    def test_trademark_remains_on_source_brand(self):
+        source="Conheça Marca™ com 2 modos."
+        self.assertIsNone(module.valid_brand_result(source,"Découvrez MarcaTM avec 2 modes.","Marca"))
+        self.assertFalse(module.safe_translation(source,"Découvrez Marca avec 2 modes.","Marca",500))
+        self.assertFalse(module.safe_translation(source,"Découvrez Marca avec 2 modes ™.","Marca",500))
+        self.assertTrue(module.safe_translation(source,"Découvrez Marca™ avec 2 modes.","Marca",500))
+
     def test_numeric_masks_round_trip_and_reject_ambiguity(self):
         source = "Peça 12,5 cm e 3 mm."
         masked, values = module.mask_numeric_literals(source)
