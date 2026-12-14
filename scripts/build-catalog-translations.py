@@ -24,6 +24,10 @@ def source_hash(product):
 
 NUMBER_LITERAL = re.compile(r"\d+(?:[.,]\d+)*")
 NUMBER_SEQUENCE_LITERAL = re.compile(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)*")
+REFERENCE_LITERAL = re.compile(
+    r"(?<!\w)[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9]*\+|"
+    r"(?<!\w)[A-Za-zÀ-ÿ]+[A-Za-zÀ-ÿ0-9]*\d[A-Za-zÀ-ÿ0-9+]*"
+)
 NUMBER_MARKER = re.compile(r"\[\s*\[\s*(QZ[A-Z]{2})\s*\]\s*\]", re.I)
 
 
@@ -45,6 +49,11 @@ def number_sequence(value):
 
 def numbers(value):
     return Counter(number_sequence(value))
+
+
+def reference_sequence(value):
+    """Keep source model codes and marked names, including their accents."""
+    return tuple(m.group() for m in REFERENCE_LITERAL.finditer(value))
 
 
 def numeric_candidate(source, candidates):
@@ -365,6 +374,8 @@ def valid_brand_result(source, candidate, brand, mode="raw", *, stats=None, stag
         reason = "ambiguous_span"
     if reason is None and number_sequence(source) != number_sequence(result):
         reason = "numeric_sequence"
+    if reason is None and reference_sequence(source) != reference_sequence(result):
+        reason = "model_reference"
     if reason is None:
         try:
             if trademark_sequence(source, brand) != trademark_sequence(result, brand):
@@ -507,6 +518,8 @@ def safe_translation(source, translated, brand, limit, *, matching_mode=None):
     if not translated.strip() or len(translated) > limit or re.search(r"[\x00-\x1f\x7f<>]", translated):
         return False
     if numbers(source) != numbers(translated):
+        return False
+    if reference_sequence(source) != reference_sequence(translated):
         return False
     try:
         if trademark_sequence(source, brand) != trademark_sequence(translated, brand):
