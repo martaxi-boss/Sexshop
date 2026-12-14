@@ -27,4 +27,47 @@ assert.throws(()=>parseCsv('id,title\n1,"bad'),/unterminated_csv/);
 assert.equal(catalogHealth(catalog).products,300);
 assert.equal(catalogHealth(normalizeVivelavita(reduced)).products,250);
 assert.throws(()=>catalogHealth(catalog,Date.parse(catalog.updatedAt)+37*3600000),/catalog_freshness/);
+// Three real catalogue gaps simulated with additional, synthetic feed rows.
+const before=fixtureRows();
+const missing=before.slice(0,3);
+const synthetic=(source,id)=>({...source,id,title:'Synthetic '+id,description:'Synthetic description '+id});
+const extras=missing.map((source,i)=>synthetic(source,String(99999001+i)));
+const daily=[...before.slice(3),...extras];
+const replaced=normalizeVivelavita(daily,new Date(),catalog);
+assert.equal(replaced.products.length,300);
+assert.equal(replaced.replacementCount,3);
+assert.equal(replaced.missingSlots,0);
+assert.deepEqual(replaced.missingByCategory,{});
+for(const p of extras){
+  const item=replaced.products.find(x=>x.id===p.id);
+  assert.ok(item);
+  assert.equal(item.sourceCategory,p.product_type);
+  assert.equal(item.categories[0],catalog.products.find(x=>x.id===item.selectionSlot).categories[0]);
+}
+assert.ok(missing.every(p=>!replaced.products.some(x=>x.id===p.id)));
+assert.deepEqual(catalogHealth(replaced).categories,9);
+const nextDay=normalizeVivelavita([...before,...extras].map(r=>({...r,sale_price:'19.00'})),new Date(),replaced);
+assert.equal(nextDay.products.length,300);
+assert.deepEqual(new Set(nextDay.products.map(p=>p.id)),new Set(replaced.products.map(p=>p.id)));
+assert.ok(nextDay.products.every(p=>p.price===19));
+const noExtra=normalizeVivelavita([...before.slice(3),...extras.map(r=>({...r,product_type:'Unmapped supplier category'}))],new Date(),catalog);
+assert.equal(noExtra.products.length,297);
+assert.equal(noExtra.missingSlots,3);
+assert.equal(Object.values(noExtra.missingByCategory).reduce((a,b)=>a+b,0),3);
+const ambiguousPath='Casais > Para dar prazer > Kit de brinquedos';
+assert.equal(normalizeVivelavita([...before.slice(3),...extras.map(r=>({...r,product_type:ambiguousPath}))],new Date(),catalog).products.length,297);
+const damaged={...replaced,products:replaced.products.map(p=>p.id===extras[0].id?{...p,sourceCategory:'Unknown'}:p)};
+assert.throws(()=>catalogHealth(damaged),/catalog_product/);
+const duplicateSlot={...replaced,products:replaced.products.map(p=>p.id===extras[0].id?{...p,selectionSlot:replaced.products[0].selectionSlot}:p)};
+assert.throws(()=>catalogHealth(duplicateSlot),/catalog_product/);
+const fallbackRows=[...before.slice(1),synthetic(before[1],'99999100')];
+const fallback=normalizeVivelavita(fallbackRows,new Date(),catalog);
+assert.equal(fallback.products.length,300);
+assert.equal(fallback.products.find(p=>p.id==='99999100').categories[0],catalog.products[0].categories[0]);
+// An out-of-stock replacement can never survive the next daily refresh.
+const third=normalizeVivelavita([...before,...extras.map((p,i)=>i===0?{...p,availability:'out of stock'}:p)],new Date(),replaced);
+assert.equal(third.products.length,300);
+assert.ok(!third.products.some(p=>p.id===extras[0].id));
+assert.equal(third.replacementCount,2);
+console.log('VIVELAVITA_DAILY_REPLACEMENT=PASS');
 console.log('VIVELAVITA_CATALOG_TEST=PASS');
