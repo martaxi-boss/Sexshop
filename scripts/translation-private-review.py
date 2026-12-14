@@ -150,9 +150,10 @@ def review_field(source,brand,field,language,direct,native):
     return final,None
 
 
-def build_review(catalog,direct,native):
+def build_review(catalog,direct,native,*,include_successes=False):
     totals=Counter()
     rows=[]
+    successful=[]
     products=catalog["products"]
     fingerprint=hashlib.sha256(json.dumps(products,ensure_ascii=False,sort_keys=True,
                                           separators=(",",":")).encode()).hexdigest()
@@ -179,15 +180,25 @@ def build_review(catalog,direct,native):
                              "source_hash":q.builder.source_hash(product),"failures":failures})
             else:
                 totals["structural_pairs"]+=1
-    return {"schema":1,"purpose":"private_linguistic_diagnosis",
+                if include_successes:
+                    successful.append({"product_id":product["id"],"language":language,
+                                       "source_hash":q.builder.source_hash(product),
+                                       "source":{k:product[k] for k in q.FIELDS},
+                                       "candidate":pair})
+    packet={"schema":1,"purpose":"private_linguistic_diagnosis",
             "model_revision":q.DIRECT[1],"snapshot_sha256":fingerprint,
             "counts":dict(totals),"failures":rows,
             "semantic_review":"not_performed","production_authorized":False}
+    if include_successes:
+        packet["successful_pairs"]=successful
+    return packet
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory",type=Path,required=True)
+    parser.add_argument("--include-successes",action="store_true",
+                        help="Include accepted source and target fields in the private packet")
     args=parser.parse_args()
     logging.disable(logging.CRITICAL)
     try:
@@ -207,7 +218,7 @@ def main():
             q.direct_smoke(direct,directory,native_engine=native)
             q.constrained_smoke(native)
             catalog=q.pilot.sample_catalog(source,"brand-detail")
-            packet=build_review(catalog,direct,native)
+            packet=build_review(catalog,direct,native,include_successes=args.include_successes)
             q.write_private(destination,packet)
         print(json.dumps({"PRIVATE_REVIEW_WRITTEN":True,"counts":packet["counts"],
                           "semantic_review":"not_performed","production_authorized":False}))
