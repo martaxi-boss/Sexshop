@@ -131,7 +131,7 @@ class QualityPilotTests(unittest.TestCase):
     def test_sentence_first_protects_abbreviations_brands_and_decimals(self):
         source="Ref. Marca. Teste: 2,5 cm. Outra peça."
         parts=q.full_context_segments(source,"Marca. Teste",str.split,sentence_first=True)
-        self.assertEqual(parts,["Ref. Marca. Teste: 2,5 cm. Outra peça."])
+        self.assertEqual(parts,["Ref. Marca. Teste: 2,5 cm.","Outra peça."])
         self.assertEqual(" ".join(parts),source)
         source="Marca. Teste mede 2,5 metros. Outra peça."
         parts=q.full_context_segments(source,"Marca. Teste",str.split,sentence_first=True)

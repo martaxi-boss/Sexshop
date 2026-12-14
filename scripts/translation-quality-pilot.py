@@ -134,9 +134,10 @@ def collect(directory):
 
 # Preserve common Portuguese abbreviations before sentence splitting.
 # A decimal period does not match the whitespace boundary in the first
-# place. Keep initials, measurements and multiword brand spans intact.
+# place. Keep initials and multiword brand spans intact. SI unit symbols
+# are not abbreviations requiring a period: allow a sentence ending in cm.
 ABBREVIATION_END = re.compile(
-    r"(?:\b(?:sr|sra|dr|dra|prof|eng|ex|pág|fig|aprox|art|ref|n|núm|vol|cm|mm|mg|ml|kg)\.|\bp\.\s*ex\.|\b[A-Z]\.)$",
+    r"(?:\b(?:sr|sra|dr|dra|prof|eng|ex|pág|fig|aprox|art|ref|n|núm|vol)\.|\bp\.\s*ex\.|\b[A-Z]\.)$",
     re.I,
 )
 
