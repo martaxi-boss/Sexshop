@@ -82,7 +82,7 @@ def sample_catalog(path, scope="sample"):
     if (data.get("merchantId") != "vivelavita" or data.get("feedId") != "pt-top2000"
             or data.get("stale") or not 1 <= len(data.get("products", [])) <= 300):
         raise ValueError("catalog_identity")
-    if scope not in ("sample", "full"):
+    if scope not in ("sample", "full", "brand"):
         raise ValueError("invalid_evaluation_scope")
     categories = {}
     ids = set()
@@ -100,12 +100,42 @@ def sample_catalog(path, scope="sample"):
             categories[category] = p
     if not 1 <= len(categories) <= 9:
         raise ValueError("catalog_category_count")
-    selected = data["products"] if scope == "full" else categories.values()
+    if scope == "brand":
+        # Bounded deterministic diagnostic cohort. Prefer varied literal
+        # brands, repeated occurrences, multiword/punctuated terms and
+        # longer descriptions. This is not a full-catalogue certification.
+        def risk(product):
+            brand = product["brand"].casefold()
+            count = sum(product[key].casefold().count(brand) for key in ("name","description"))
+            return (count, int(" " in brand), int(any(not c.isalnum() for c in brand)),
+                    len(product["description"]))
+        candidates = sorted((p for p in data["products"] if risk(p)[0] > 0),
+                            key=risk, reverse=True)
+        selected, seen = [], set()
+        for product in candidates:
+            brand = product["brand"].casefold()
+            if brand not in seen:
+                selected.append(product)
+                seen.add(brand)
+            if len(selected) == 12:
+                break
+        for product in candidates:
+            if len(selected) == 12:
+                break
+            if product not in selected:
+                selected.append(product)
+        if not selected:
+            raise ValueError("brand_diagnostic_empty")
+        # A few non-brand controls, without logging any product text/IDs.
+        selected.extend(sorted((p for p in data["products"] if risk(p)[0] == 0),
+                               key=lambda p: len(p["description"]), reverse=True)[:3])
+    else:
+        selected = data["products"] if scope == "full" else categories.values()
     samples = [{key:p[key] for key in ("id","name","description","brand")} for p in selected]
     return {"version":1,"merchantId":"vivelavita","feedId":"pt-top2000","products":samples,"stale":False}
 
 
-def test_models(catalog, scope="sample"):
+def test_models(catalog, scope="sample", *, baseline=False):
     from argostranslate import settings
     if settings.model_provider.name != "OPENNMT" or settings.device != "cpu":
         raise ValueError("offline_engine_configuration")
@@ -123,9 +153,10 @@ def test_models(catalog, scope="sample"):
     for index, product in enumerate(catalog["products"], 1):
         for language in builder.LANGUAGES:
             totals[language] += 1
-            before = translate.numeric_recovery_stats["literal_anchored_recovery_review_required"]
+            before = builder.recovery_review_count(translate.numeric_recovery_stats)
             try:
-                pair={key:" ".join(translate(product[key],language).split())
+                pair={key: (" ".join(translate(product[key],language).split()) if baseline
+                           else builder.translate_catalog_field(translate,product,key,language))
                       for key in ("name","description")}
                 if not builder.valid_pair(product,pair):
                     rejected[language] += 1
@@ -134,7 +165,8 @@ def test_models(catalog, scope="sample"):
                         source, result = product[key], pair[key]
                         if builder.numbers(source) != builder.numbers(result):
                             reasons.add("number_mismatch")
-                        if product["brand"].casefold() in source.casefold() and product["brand"].casefold() not in result.casefold():
+                        if (builder.brand_count(source,product["brand"])
+                                and builder.brand_count(source,product["brand"]) != builder.brand_count(result,product["brand"])):
                             reasons.add("brand_mismatch")
                     if pair["description"].strip().casefold() == product["description"].strip().casefold():
                         reasons.add("untranslated_description")
@@ -142,12 +174,12 @@ def test_models(catalog, scope="sample"):
                         reasons.add("text_integrity")
                     for reason in reasons:
                         rejection_reasons[language + ":" + reason] += 1
-                elif translate.numeric_recovery_stats["literal_anchored_recovery_review_required"] > before:
+                elif builder.recovery_review_count(translate.numeric_recovery_stats) > before:
                     review_required[language] += 1
             except Exception as exc:
                 rejected[language] += 1
-                reason = "numeric_segment_integrity" if (
-                    isinstance(exc, ValueError) and str(exc) == "numeric_segment_integrity"
+                reason = str(exc) if (
+                    isinstance(exc, ValueError) and str(exc) in {"numeric_segment_integrity","brand_segment_integrity","ambiguous_brand_span"}
                 ) else type(exc).__name__
                 rejection_reasons[language + ":" + reason] += 1
         if scope == "full" and (index % 25 == 0 or index == len(catalog["products"])):
@@ -155,7 +187,8 @@ def test_models(catalog, scope="sample"):
                               "total_products":len(catalog["products"]),
                               "rejected_pairs_so_far":sum(rejected.values()),
                               "review_required_pairs_so_far":sum(review_required.values())}),flush=True)
-    print(json.dumps({"scope":scope,"sample_products":len(catalog["products"]),
+    print(json.dumps({"scope":scope,"evaluation":"baseline" if baseline else "protected",
+        "sample_products":len(catalog["products"]),
         "attempts":dict(totals),"rejected":dict(rejected),
         "rejection_reasons":dict(rejection_reasons),
         "numeric_recovery":dict(translate.numeric_recovery_stats),
@@ -164,11 +197,13 @@ def test_models(catalog, scope="sample"):
         "review_required_pairs":dict(review_required),
         "eligible_structurally_without_anchored_recovery":sum(totals.values())-sum(rejected.values())-sum(review_required.values()),
         "semantic_review": "not_performed",
-        "literal_anchored_recovery_requires_review": bool(
-            translate.numeric_recovery_stats["literal_anchored_recovery_review_required"]),
+        "anchored_recovery_requires_review": bool(
+            builder.recovery_review_count(translate.numeric_recovery_stats)),
         "production_authorized":False}),flush=True)
+    if baseline:
+        return sum(rejected.values())
     if rejected:
-        raise ValueError("full_integrity_rejected" if scope == "full" else "sample_integrity_rejected")
+        raise ValueError(scope+"_integrity_rejected")
     print("LOCAL_TRANSLATION_" + scope.upper() + "_STRUCTURAL_CHECK=PASS; not semantic approval",flush=True)
 
 
@@ -176,12 +211,16 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--models",required=True,type=Path)
     parser.add_argument("--catalog",required=True,type=Path)
-    parser.add_argument("--scope",choices=("sample","full"),default="sample")
+    parser.add_argument("--scope",choices=("sample","full","brand"),default="sample")
     args=parser.parse_args()
     try:
         # The entire script runs in the isolated network namespace.
         prepare_models(args.models)
-        test_models(sample_catalog(args.catalog,args.scope),args.scope)
+        catalog = sample_catalog(args.catalog,args.scope)
+        if args.scope == "brand":
+            # Same snapshot and model archives, old path versus new path.
+            test_models(catalog,args.scope,baseline=True)
+        test_models(catalog,args.scope)
     except Exception as exc:
         # Do not log model output or product text.
         message=str(exc)

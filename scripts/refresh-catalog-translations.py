@@ -99,11 +99,19 @@ def main():
             return
         engine = None
 
-        def lazy(text, language):
+        def get_engine():
             nonlocal engine
             if engine is None:
                 engine = builder.argos_translator()
-            return engine(text, language)
+            return engine
+
+        def lazy(text, language):
+            return get_engine()(text, language)
+
+        def protected(text, language, brand):
+            return get_engine().translate_with_brand(text, language, brand)
+
+        lazy.translate_with_brand = protected
 
         # Keep the same mutable counter for the entire worker lifetime.
         # Build_overlay inspects the per-pair delta; initialize before the

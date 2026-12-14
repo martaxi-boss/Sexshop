@@ -228,5 +228,59 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertEqual(complete["reviewRequired"], [])
         self.assertEqual(complete["pending"], 0)
 
+    def test_brand_spelling_and_count(self):
+        source = "Marca Teste 20, marca teste."
+        self.assertEqual(module.preserve_brand_spelling(source, "marca teste 20, MARCA TESTE.", "Marca Teste"), source)
+        self.assertIsNone(module.preserve_brand_spelling(source, "Other 20, Marca Teste.", "Marca Teste"))
+        self.assertFalse(module.safe_translation(source,"Other 20, Marca Teste.","Marca Teste",500))
+
+    def test_brand_markers_restore_exact_original_occurrences(self):
+        source = "Marca 20 e MARCA 20."
+        masked, protected = module.mask_brand(source,"Marca 20")
+        self.assertEqual(masked,"[[BZAA]] e [[BZAB]].")
+        self.assertEqual(module.restore_brand("[[ bzaa ]] and [[BZAB]].",protected),"Marca 20 and MARCA 20.")
+        for invalid in ("[[BZAA]].","[[BZAB]] [[BZAA]]","[[BZAA]] [[BZAA]]","[[BZAA]] [[BZAB]] BZAC"):
+            self.assertIsNone(module.restore_brand(invalid,protected))
+        with self.assertRaisesRegex(ValueError,"ambiguous_brand_marker"):
+            module.mask_brand("[[BZAA]] Marca","Marca")
+
+    def test_brand_guard_marker_recovery_with_numeric_brand(self):
+        source = "Artigo Marca 20, medida 3 cm."
+        calls = []
+        def run(text, brand):
+            calls.append((text,brand))
+            if "[[BZAA]]" in text:
+                return "Item [[BZAA]], size 3 cm."
+            return "Item Other 20, size 3 cm."
+        stats = Counter()
+        self.assertEqual(module.brand_guarded_edge(source,"Marca 20",run,stats),"Item Marca 20, size 3 cm.")
+        self.assertEqual(stats["brand_marker_recovery"],1)
+        self.assertEqual(module.recovery_review_count(stats),0)
+        self.assertEqual(len(calls),2)
+
+    def test_brand_fragment_fallback_requires_review(self):
+        def run(text, brand):
+            return {"Artigo":"Item","medida 3 cm.":"size 3 cm."}.get(text,"Incorrect 3 cm.")
+        stats = Counter()
+        result = module.brand_guarded_edge("Artigo Marca medida 3 cm.","Marca",run,stats)
+        self.assertEqual(result,"Item Marca size 3 cm.")
+        self.assertEqual(module.recovery_review_count(stats),1)
+
+    def test_brand_field_path_used_and_review_pair_not_published(self):
+        calls = []
+        def model(text,language):
+            self.fail("unprotected model path called")
+        def protected(text,language,brand):
+            calls.append((language,brand))
+            if language == "de":
+                model.numeric_recovery_stats["brand_anchored_recovery_review_required"] += 1
+            return language+" "+text
+        model.translate_with_brand = protected
+        model.numeric_recovery_stats = Counter()
+        overlay,_ = module.build_overlay(self.catalog,{},"engine-v2",model,incremental=True)
+        self.assertEqual(len(calls),8)
+        self.assertEqual(overlay["reviewRequired"],[["123","de"]])
+        self.assertNotIn("de",overlay["entries"]["123"]["translations"])
+
 if __name__=="__main__":
     unittest.main()

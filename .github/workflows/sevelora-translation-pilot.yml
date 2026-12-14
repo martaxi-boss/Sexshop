@@ -4,6 +4,12 @@ on:
     branches: [main]
     paths: ['scripts/build-catalog-translations.py', 'scripts/refresh-catalog-translations.py', 'scripts/translation-model-pilot.py', 'scripts/translation-pilot-models.json', '.github/workflows/sevelora-translation-pilot.yml']
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Isolated evaluation scope
+        type: choice
+        options: [brand, sample, full]
+        default: brand
 permissions:
   contents: read
 concurrency:
@@ -43,6 +49,8 @@ jobs:
                               '-o',str(target/name)],check=True)
           PY
       - name: Run actual translation with no network or supplier credentials
+        env:
+          EVALUATION_SCOPE: ${{ inputs.scope || 'brand' }}
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/translation-pilot"
@@ -50,7 +58,7 @@ jobs:
             XDG_DATA_HOME="$dir/data" XDG_CACHE_HOME="$dir/cache" XDG_CONFIG_HOME="$dir/config" \
             ARGOS_PACKAGES_DIR="$dir/packages" ARGOS_MODEL_PROVIDER=OPENNMT ARGOS_DEVICE_TYPE=cpu \
             ARGOS_CHUNK_TYPE=NONE ARGOS_INTER_THREADS=1 ARGOS_INTRA_THREADS=2 ARGOS_DEBUG=0 \
-            "$dir/venv/bin/python" scripts/translation-model-pilot.py --models "$dir/models" --catalog "$dir/catalog.json" --scope full
+            "$dir/venv/bin/python" scripts/translation-model-pilot.py --models "$dir/models" --catalog "$dir/catalog.json" --scope "$EVALUATION_SCOPE"
       - name: Remove disposable evaluation data
         if: always()
         run: |
