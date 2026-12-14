@@ -217,7 +217,8 @@ def exact_candidate(source, candidates, brand, *, stats=None, stage="direct"):
     return None
 
 
-def context_candidate(source, brand, encode, infer, *, stats=None, sentence_first=False):
+def context_candidate(source, brand, encode, infer, *, stats=None, sentence_first=False,
+                      constrained_infer=None):
     """Try complete sentences; never reconstruct from literal fragments."""
     stats = Counter() if stats is None else stats
     parts, methods = [], Counter()
@@ -258,6 +259,22 @@ def context_candidate(source, brand, encode, infer, *, stats=None, sentence_firs
                         stats["numeric_marker:token_limit"] += 1
                 except ValueError:
                     stats["numeric_marker:source_invalid"] += 1
+        if result is None and constrained_infer is not None:
+            # One bounded, source-conditioned lexical search. No guessed
+            # placement or post-hoc insertion. Never weaken the original
+            # checks, and never retry already accepted sentences.
+            if stats["constraint:attempted"] < 6:
+                stats["constraint:attempted"] += 1
+                alternatives = constrained_infer(segment,brand,stats)
+                alternatives = [c for c in alternatives if isinstance(c,str)
+                                and normalized_control(c)!=normalized_control(segment)]
+                result = exact_candidate(segment,alternatives,brand,stats=stats,
+                                         stage="constrained")
+                if result is not None:
+                    stats["constraint:accepted"] += 1
+                    methods["native_lexical_constraint"] += 1
+            else:
+                stats["constraint:field_budget"] += 1
         if result is None:
             stats["context:rejected_segment_tokens_"+bucket] += 1
             raise ValueError("quality_direct_integrity")
@@ -350,47 +367,148 @@ def matches_control(language,label,candidates):
     return any(normalized_control(value) in references for value in candidates)
 
 
-def native_control_candidates(directory):
-    """Reference runtime using the pinned original HF checkpoint in FP32.
+def lexical_constraints(source, brand, tokenizer, stats):
+    """Plan only literal phrases from this complete source sentence.
 
-    Use the documented forced target-language BOS token, no remote code,
-    network, product text or commercial data. Restrict generation to the
-    three fixed diagnostic sentences; this is not a second catalogue run.
+    Official Transformers constrained decoding requires token sequences,
+    not a guessed target location. A constraint only requests occurrence,
+    NOT count, order, a unit relationship or meaning. All the previous
+    field guards and editorial review remain mandatory.
     """
-    import torch
-    from transformers import M2M100ForConditionalGeneration, M2M100Tokenizer
-    torch.set_num_threads(2)
-    path = str(directory/"direct-source")
-    tokenizer = M2M100Tokenizer.from_pretrained(path,local_files_only=True)
-    tokenizer.src_lang = "pt"
-    model = M2M100ForConditionalGeneration.from_pretrained(
-        path,local_files_only=True,trust_remote_code=False,torch_dtype=torch.float32,
-        use_safetensors=False).eval()
-    outputs = {}
-    for language in LANGUAGES:
+    raw = builder.brand_spans(source,brand)
+    terms = builder.brand_spans(source,brand,"term")
+    if len(raw)!=len(terms):
+        stats["constraint:ambiguous_embedded_brand"] += 1
+        return []
+    literals = [(s.start(),s.group()) for s in terms]
+    for match in builder.NUMBER_LITERAL.finditer(source):
+        if not any(s.start()<=match.start() and match.end()<=s.end() for s in terms):
+            literals.append((match.start(),match.group()))
+    ordered = list(dict.fromkeys(value for _,value in sorted(literals)))
+    if not ordered:
+        stats["constraint:no_source_literals"] += 1
+        return []
+    if len(ordered)>8:
+        stats["constraint:literal_budget"] += 1
+        return []
+    special = set(tokenizer.all_special_ids)
+    plan = []
+    for value in ordered:
+        ids = tokenizer.encode(value,add_special_tokens=False)
+        if (not ids or len(ids)>16 or any(i in special for i in ids)
+                or " ".join(tokenizer.decode(ids,skip_special_tokens=True).split())!=value):
+            stats["constraint:token_roundtrip_rejected"] += 1
+            return []
+        if ids not in plan:
+            plan.append(ids)
+    if sum(map(len,plan))>64:
+        stats["constraint:token_budget"] += 1
+        return []
+    return plan
+
+
+class Native:
+    """Pinned local FP32 reference, reused for controls and bounded retries."""
+    def __init__(self,directory):
+        import torch
+        from transformers import M2M100ForConditionalGeneration, M2M100Tokenizer
+        torch.set_num_threads(2)
+        self.torch = torch
+        path = str(directory/"direct-source")
+        self.tokenizer = M2M100Tokenizer.from_pretrained(path,local_files_only=True)
+        self.tokenizer.src_lang = "pt"
+        self.model = M2M100ForConditionalGeneration.from_pretrained(
+            path,local_files_only=True,trust_remote_code=False,torch_dtype=torch.float32,
+            use_safetensors=False).eval()
+
+    def infer(self,text,language,*,constraints=None,stats=None):
+        stats = Counter() if stats is None else stats
+        tokenizer = self.tokenizer
         target_id = tokenizer.get_lang_id(language)
-        for label,source,_ in NEUTRAL_CONTROLS[:3]:
-            inputs = tokenizer(source,return_tensors="pt",truncation=False)
-            with torch.inference_mode():
-                generated = model.generate(**inputs,forced_bos_token_id=target_id,
-                    num_beams=4,num_return_sequences=4,do_sample=False,max_new_tokens=64)
-            candidates = []
-            for sequence in generated.tolist():
-                # Native generation starts with decoder_start_token_id,
-                # then the target-language token; padding may follow EOS.
-                if len(sequence)<4 or sequence[1]!=target_id:
-                    continue
-                while sequence and sequence[-1]==tokenizer.pad_token_id:
-                    sequence.pop()
-                if (len(sequence)<4 or sequence[-1]!=tokenizer.eos_token_id
-                        or tokenizer.unk_token_id in sequence or len(sequence)>=65):
-                    continue
-                candidates.append(tokenizer.decode(sequence,skip_special_tokens=True))
-            outputs[(language,label)] = candidates
-    return outputs
+        inputs = tokenizer(text,return_tensors="pt",truncation=False)
+        source_size = inputs["input_ids"].shape[1]
+        if source_size>MAX_INPUT or tokenizer.unk_token_id in inputs["input_ids"][0].tolist():
+            stats["constraint:native_input_invalid"] += 1
+            return []
+        if constraints is not None:
+            max_new = min(MAX_OUTPUT-2,max(64,2*source_size+32))
+            options = {"force_words_ids":constraints,"num_beams":6,
+                       "num_return_sequences":4,"max_new_tokens":max_new,
+                       "max_time":60.0,"forced_eos_token_id":None}
+        else:
+            max_new = 64
+            options = {"num_beams":4,"num_return_sequences":4,"max_new_tokens":max_new}
+        start = time.monotonic()
+        try:
+            with self.torch.inference_mode():
+                generated = self.model.generate(**inputs,forced_bos_token_id=target_id,
+                    do_sample=False,**options)
+        except Exception as exc:
+            if constraints is None:
+                raise
+            # No exception message: it may contain source tokens.
+            stats["constraint:native_error_"+type(exc).__name__] += 1
+            return []
+        if constraints is not None and time.monotonic()-start>=60:
+            stats["constraint:native_time_limit"] += 1
+            return []
+        candidates = []
+        for sequence in generated.tolist():
+            if len(sequence)<4 or sequence[1]!=target_id:
+                continue
+            while sequence and sequence[-1]==tokenizer.pad_token_id:
+                sequence.pop()
+            if (len(sequence)<4 or sequence[-1]!=tokenizer.eos_token_id
+                    or tokenizer.unk_token_id in sequence or len(sequence)>=max_new+1):
+                continue
+            candidates.append(tokenizer.decode(sequence,skip_special_tokens=True))
+        if constraints is not None:
+            stats["constraint:native_decoded"] += len(candidates)
+        return candidates
+
+    def constrained(self,source,brand,language,stats):
+        plan = lexical_constraints(source,brand,self.tokenizer,stats)
+        if not plan:
+            return []
+        stats["constraint:native_calls"] += 1
+        stats["constraint:requested_phrases"] += len(plan)
+        return self.infer(source,language,constraints=plan,stats=stats)
 
 
-def direct_smoke(direct, directory=None):
+def native_control_candidates(directory, *, engine=None):
+    """Use the same pinned original model for the neutral references."""
+    engine = Native(directory) if engine is None else engine
+    return {(language,label):engine.infer(source,language)
+            for language in LANGUAGES for label,source,_ in NEUTRAL_CONTROLS[:3]}
+
+
+def constrained_smoke(engine):
+    """Check actual constrained generation, including a known negation.
+
+    These synthetic outputs alone may be logged. The source and constraints
+    are fixed here, never from the catalogue.
+    """
+    source = "A caixa LEGO não mede 20 cm."
+    reports = {}
+    ok = True
+    for language in LANGUAGES:
+        stats = Counter()
+        candidates = engine.constrained(source,"LEGO",language,stats)
+        negative = (r"\b(?:ne|n['’]).*?\bpas\b" if language=="fr"
+                    else r"\b(?:nicht|kein(?:e|en|em|er|es)?)\b")
+        valid = [c for c in candidates if re.search(negative,c,re.I)
+                 and re.search(r"\b20\s*cm\b",c,re.I)]
+        accepted = exact_candidate(source,valid,"LEGO",stats=stats,stage="constraint_smoke")
+        reports[language] = {"pass":accepted is not None,"diagnostics":dict(stats),
+                             "synthetic_candidates":[c[:240] for c in candidates[:4]]}
+        ok &= accepted is not None
+    print(json.dumps({"quality_constrained_smoke":reports,"pass":bool(ok),
+                      "production_authorized":False}),flush=True)
+    if not ok:
+        raise ValueError("quality_constrained_smoke_failed")
+
+
+def direct_smoke(direct, directory=None, *, native_engine=None):
     """Runtime/meaning controls, not approval of any real product.
 
     The earlier greeting check remains visible for diagnosis. Separate it
@@ -399,7 +517,7 @@ def direct_smoke(direct, directory=None):
     """
     reports = {}
     runtime_ok = True
-    native = native_control_candidates(directory) if directory is not None else None
+    native = native_control_candidates(directory,engine=native_engine) if directory is not None else None
     for language in LANGUAGES:
         for label,source,brand in NEUTRAL_CONTROLS:
             stats = Counter()
@@ -445,24 +563,29 @@ def diagnose(directory):
     rule. The historical review-pair IDs/text were deliberately not retained.
     This does NOT claim to reproduce exactly those 12 historical pairs.
     """
-    direct = Direct(directory)
-    direct_smoke(direct,directory)
+    direct, native = Direct(directory), Native(directory)
+    direct_smoke(direct,directory,native_engine=native)
+    constrained_smoke(native)
     catalog = pilot.sample_catalog(directory/"catalog.json","brand-detail")
     fingerprint = hashlib.sha256(json.dumps(
         catalog["products"],ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-    totals, failure_details, reasons, context_details = Counter(), Counter(), Counter(), Counter()
+    totals, failure_details, reasons, context_details, constraint_details = (Counter() for _ in range(5))
     started = time.monotonic()
     for index,product in enumerate(catalog["products"],1):
         for language in LANGUAGES:
             totals["attempted_pairs"] += 1
             pair = {}
+            constrained_pair = False
             for field in FIELDS:
                 stats = Counter()
                 before = direct.stats.copy()
                 try:
-                    pair[field], _ = context_candidate(product[field],product["brand"],direct.encode,
+                    pair[field], used = context_candidate(product[field],product["brand"],direct.encode,
                         lambda text:direct.infer(text,language),stats=stats,
-                        sentence_first=field=="description")
+                        sentence_first=field=="description",
+                        constrained_infer=(lambda text,brand,metrics:native.constrained(text,brand,language,metrics))
+                                          if field=="description" else None)
+                    constrained_pair |= bool(used["native_lexical_constraint"])
                     totals[language+":"+field+":structural_candidate"] += 1
                 except Exception as exc:
                     code = str(exc) if isinstance(exc,ValueError) and str(exc) in {
@@ -475,8 +598,12 @@ def diagnose(directory):
                 for reason,count in stats.items():
                     if reason.startswith("context:"):
                         context_details[language+":"+field+":"+reason] += count
+                    if reason.startswith("constraint:") or ":constrained:" in reason:
+                        constraint_details[language+":"+field+":"+reason] += count
             if builder.valid_pair(product,pair):
                 totals["structural_pairs"] += 1
+                if constrained_pair:
+                    totals["structural_pairs_requiring_constraint_review"] += 1
             else:
                 totals["unresolved_pairs"] += 1
                 if len(pair)==len(FIELDS):
@@ -487,7 +614,10 @@ def diagnose(directory):
     print(json.dumps({"quality_direct_diagnosis":dict(totals),"snapshot_sha256":fingerprint,
                       "rejection_reasons":dict(reasons),"failed_field_diagnostics":dict(failure_details),
                       "decoder_totals":dict(direct.stats),"context_diagnostics":dict(context_details),
-                      "description_policy":"sentence_first","semantic_review":"not_performed",
+                      "description_policy":"sentence_first_then_lexical_constraints",
+                      "constraint_diagnostics":dict(constraint_details),
+                      "editorial_review_pending":totals["attempted_pairs"],
+                      "semantic_review":"not_performed",
                       "production_authorized":False,"seconds":round(time.monotonic()-started,2),
                       "peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}),flush=True)
     if totals["unresolved_pairs"]:
@@ -536,8 +666,9 @@ def compare(directory, review_output=None):
     rows = read_private(directory / "pending.json")
     if not isinstance(rows,list) or len(rows) > 30:
         raise ValueError("quality_pending_limit")
-    direct = Direct(directory)
-    direct_smoke(direct,directory)
+    direct, native = Direct(directory), Native(directory)
+    direct_smoke(direct,directory,native_engine=native)
+    constrained_smoke(native)
     similarity = Similarity(directory)
     totals, methods, reasons, scores = Counter(), Counter(), Counter(), []
     report = []
@@ -553,7 +684,9 @@ def compare(directory, review_output=None):
                 candidate[field], field_methods = context_candidate(
                     product[field],product["brand"],direct.encode,
                     lambda text:direct.infer(text,language),
-                    sentence_first=field=="description")
+                    sentence_first=field=="description",
+                    constrained_infer=(lambda text,brand,metrics:native.constrained(text,brand,language,metrics))
+                                      if field=="description" else None)
                 used.update(field_methods)
             if not builder.valid_pair(product,candidate):
                 raise ValueError("quality_direct_pair_invalid")
@@ -619,7 +752,9 @@ def main():
         elif args.stage=="download-direct":
             download(args.directory,direct_only=True)
         elif args.stage=="smoke":
-            direct_smoke(Direct(args.directory),args.directory)
+            native = Native(args.directory)
+            direct_smoke(Direct(args.directory),args.directory,native_engine=native)
+            constrained_smoke(native)
         else:
             {"download":download,"convert":convert,"collect":collect,"diagnose":diagnose}[args.stage](args.directory)
     except Exception as exc:

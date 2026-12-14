@@ -147,6 +147,49 @@ class QualityPilotTests(unittest.TestCase):
             q.context_candidate(source,"Marca",str.split,infer,sentence_first=True,stats=stats)
         self.assertEqual(stats["context:rejected_segment_tokens_le_64"],1)
 
+    def test_lexical_constraint_plan_is_source_only_and_bounded(self):
+        class Tokenizer:
+            all_special_ids=[0]
+            def encode(self,text,add_special_tokens=False):
+                return [ord(c) for c in text]
+            def decode(self,ids,skip_special_tokens=True):
+                return "".join(map(chr,ids))
+        tok=Tokenizer()
+        stats=q.Counter()
+        plan=q.lexical_constraints("Marca 20 mede 2,5 cm; Marca 20.","Marca 20",tok,stats)
+        self.assertEqual([tok.decode(ids) for ids in plan],["Marca 20","2,5"])
+        self.assertEqual(q.lexical_constraints("X exemploX","X",tok,stats),[])
+        self.assertEqual(stats["constraint:ambiguous_embedded_brand"],1)
+        self.assertEqual(q.lexical_constraints("1 2 3 4 5 6 7 8 9","",tok,stats),[])
+        self.assertEqual(stats["constraint:literal_budget"],1)
+        self.assertEqual(q.lexical_constraints("Sem valores.","",tok,stats),[])
+
+    def test_constrained_retry_only_for_rejected_sentence_and_whole_field_checked(self):
+        source="Marca mede 20 cm. Contém 2 peças Marca."
+        seen=[]
+        def infer(text):
+            return ["Marca measures 20 cm."] if text=="Marca mede 20 cm." else ["Contains 9 pieces."]
+        def constrained(text,brand,stats):
+            seen.append((text,brand))
+            return ["Contains 9 Marca parts.","Contains 2 Marca parts."]
+        stats=q.Counter()
+        result,methods=q.context_candidate(source,"Marca",str.split,infer,
+            sentence_first=True,stats=stats,constrained_infer=constrained)
+        self.assertEqual(seen,[("Contém 2 peças Marca.","Marca")])
+        self.assertEqual(result,"Marca measures 20 cm. Contains 2 Marca parts.")
+        self.assertEqual(methods,{"direct":1,"native_lexical_constraint":1})
+        self.assertEqual(stats["constraint:attempted"],1)
+        self.assertEqual(stats["constraint:accepted"],1)
+        with self.assertRaisesRegex(ValueError,"quality_direct_integrity"):
+            q.context_candidate(source,"Marca",str.split,infer,sentence_first=True,
+                constrained_infer=lambda *_:["Contains 2 parts.","Contains 9 Marca parts."])
+
+    def test_constraint_rejects_untranslated_source_and_lost_complete_brand(self):
+        source="X mede 20 cm."
+        with self.assertRaisesRegex(ValueError,"quality_direct_integrity"):
+            q.context_candidate(source,"X",str.split,lambda _:["Other 20 cm."],
+                constrained_infer=lambda *_:[source,"example 20 cm."])
+
     def test_candidate_rejects_lost_complete_term_and_numeric_order(self):
         self.assertIsNone(q.exact_candidate("X peça.","example.".splitlines(),"X"))
         self.assertIsNone(q.exact_candidate("10 cm, 20 mm.",["20 mm, 10 cm."],"Marca"))
