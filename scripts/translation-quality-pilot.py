@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Compare flagged local translations against a direct, full-context candidate.
+Evaluation only. No raw catalogue, candidate text, identifiers or model weights
+in GitHub logs/artifacts. The public workflow must never export a review packet.
+"""
+import argparse
+from collections import Counter
+import hashlib
+import importlib.util
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import resource
+import statistics
+import time
+
+ROOT = Path(__file__).resolve().parent
+DIRECT = ("facebook/m2m100_418M", "55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636", "mit")
+SIMILARITY = ("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+              "e8f8c211226b894fcb81acc59f3b34ba3efd5f42", "apache-2.0")
+FIELDS = ("name", "description")
+LANGUAGES = ("fr", "de")
+MAX_INPUT = 512
+MAX_OUTPUT = 768
+LIMIT = 16 * 1024 * 1024
+
+
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, ROOT / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+builder = load("quality_builder", "build-catalog-translations.py")
+pilot = load("quality_existing_pilot", "translation-model-pilot.py")
+
+
+def write_private(path, value):
+    raw = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+    if len(raw) > LIMIT:
+        raise ValueError("quality_packet_size")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(raw)
+
+
+def read_private(path):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > LIMIT:
+        raise ValueError("quality_packet_invalid")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def download(directory):
+    from huggingface_hub import snapshot_download
+    choices = ((DIRECT, "direct-source", ["README.md", "config.json",
+                "generation_config.json", "pytorch_model.bin", "sentencepiece.bpe.model",
+                "special_tokens_map.json", "tokenizer_config.json", "vocab.json"]),
+               (SIMILARITY, "similarity", ["README.md", "config.json",
+                "model.safetensors", "sentencepiece.bpe.model", "special_tokens_map.json",
+                "tokenizer_config.json", "tokenizer.json", "unigram.json"]))
+    for (model, revision, licence), folder, files in choices:
+        path = directory / folder
+        snapshot_download(repo_id=model, revision=revision, local_dir=path,
+                          allow_patterns=files, token=False, max_workers=2)
+        for file in files:
+            p = path / file
+            if not p.is_file() or p.is_symlink() or not 0 < p.stat().st_size <= 2_500_000_000:
+                raise ValueError("quality_model_file")
+        readme = (path / "README.md").read_text(encoding="utf-8")
+        if not re.search(r"(?m)^license:\s*"+re.escape(licence)+r"\s*$", readme):
+            raise ValueError("quality_model_licence")
+        weights = path / ("pytorch_model.bin" if folder == "direct-source" else "model.safetensors")
+        with weights.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        print(json.dumps({"quality_model": model, "revision": revision, "declared_license": licence,
+                          "weights_sha256_observed": digest, "weights_bytes":weights.stat().st_size,
+                          "production_authorized":False}), flush=True)
+
+
+def convert(directory):
+    import torch
+    from ctranslate2.converters import TransformersConverter
+    # Transformers requires torch >= 2.6 for this official pinned pickle
+    # checkpoint. No remote model code. Conversion runs without network.
+    match = re.match(r"(\d+)\.(\d+)", torch.__version__)
+    if not match or tuple(map(int, match.groups())) < (2, 6):
+        raise ValueError("quality_torch_version")
+    torch.set_num_threads(2)
+    TransformersConverter(str(directory / "direct-source"), trust_remote_code=False).convert(
+        str(directory / "direct-int8"), quantization="int8")
+    print("QUALITY_DIRECT_CONVERSION=PASS", flush=True)
+
+
+def collect(directory):
+    """Repeat the old bounded cohort once; retain only pending pairs locally."""
+    pilot.prepare_models(directory / "models")
+    catalog = pilot.sample_catalog(directory / "catalog.json", "brand-detail")
+    translate = builder.argos_translator()
+    stats = translate.numeric_recovery_stats
+    pending, totals = [], Counter()
+    begin = time.monotonic()
+    for product in catalog["products"]:
+        for language in LANGUAGES:
+            totals["attempted"] += 1
+            before = builder.recovery_review_count(stats)
+            pair = {}
+            try:
+                pair = {key: builder.translate_catalog_field(translate, product, key, language)
+                        for key in FIELDS}
+                if not builder.valid_pair(product, pair):
+                    raise ValueError("quality_baseline_integrity")
+                status = "review" if builder.recovery_review_count(stats) > before else "structural"
+            except Exception:
+                status, pair = "rejected", {}
+            totals[status] += 1
+            if status != "structural":
+                pending.append({"product":product, "language":language, "baseline":pair,
+                                "baseline_status":status})
+    write_private(directory / "pending.json", pending)
+    print(json.dumps({"quality_baseline":dict(totals),"products":len(catalog["products"]),
+                      "pending_pairs":len(pending),"seconds":round(time.monotonic()-begin,2),
+                      "semantic_review":"not_performed","production_authorized":False}), flush=True)
+
+
+def full_context_segments(text, brand, encode, max_tokens=MAX_INPUT):
+    """Keep complete sentences, never cut a protected brand or a long clause."""
+    text = " ".join(text.split())
+    if not text or not 1 <= max_tokens <= MAX_INPUT:
+        raise ValueError("quality_source_invalid")
+    if len(encode(text)) <= max_tokens:
+        return [text]
+    spans = builder.brand_spans(text, brand)
+    boundaries = [m.start() for m in re.finditer(r"(?<=[.!?;])\s+", text)
+                  if not any(s.start() <= m.start() < s.end() for s in spans)]
+    sentences, start = [], 0
+    for end in boundaries + [len(text)]:
+        part = text[start:end].strip()
+        if part:
+            sentences.append(part)
+        start = end+1
+    parts, current = [], ""
+    for sentence in sentences:
+        if len(encode(sentence)) > max_tokens:
+            raise ValueError("quality_sentence_too_long")
+        candidate = (current+" "+sentence).strip()
+        if len(encode(candidate)) > max_tokens:
+            parts.append(current)
+            current = sentence
+        else:
+            current = candidate
+    if current:
+        parts.append(current)
+    if (not 1 <= len(parts) <= 64 or " ".join(parts) != text
+            or sum(builder.brand_count(p,brand) for p in parts) != builder.brand_count(text,brand)):
+        raise ValueError("quality_context_split")
+    return parts
+
+
+def exact_candidate(source, candidates, brand):
+    for candidate in candidates:
+        if (not isinstance(candidate, str) or not candidate.strip()
+                or "[[" in candidate or "]]" in candidate
+                or builder.NUMBER_MARKER.search(candidate)
+                or builder.BRAND_MARKER_RESIDUE.search(candidate)):
+            continue
+        result = builder.valid_brand_result(source, candidate, brand)
+        if result is not None and builder.safe_translation(source,result,brand,12000):
+            return " ".join(result.split())
+    return None
+
+
+def context_candidate(source, brand, encode, infer):
+    """Try model hypotheses on intact context; no fragment reconstruction."""
+    parts, methods = [], Counter()
+    for segment in full_context_segments(source,brand,encode):
+        result = exact_candidate(segment,infer(segment),brand)
+        if result is not None:
+            methods["direct"] += 1
+        else:
+            # One context-preserving brand placeholder retry. An exact
+            # roundtrip is required. Never paste a brand into a guessed slot.
+            if builder.brand_count(segment,brand):
+                try:
+                    masked, protected = builder.mask_brand(segment,brand)
+                    if len(encode(masked)) <= MAX_INPUT:
+                        restored = [builder.restore_brand(c,protected) for c in infer(masked)]
+                        result = exact_candidate(segment,restored,brand)
+                        if result is not None:
+                            methods["exact_brand_marker"] += 1
+                except ValueError:
+                    pass
+            if result is None and builder.NUMBER_LITERAL.search(segment):
+                try:
+                    masked, protected = builder.mask_numeric_literals(segment)
+                    if len(encode(masked)) <= MAX_INPUT:
+                        restored = [builder.restore_numeric_literals(c,protected) for c in infer(masked)]
+                        result = exact_candidate(segment,restored,brand)
+                        if result is not None:
+                            methods["exact_numeric_marker"] += 1
+                except ValueError:
+                    pass
+        if result is None:
+            raise ValueError("quality_direct_integrity")
+        parts.append(result)
+    final = exact_candidate(" ".join(source.split()),[" ".join(parts)],brand)
+    if final is None:
+        raise ValueError("quality_direct_integrity")
+    return final, methods
+
+
+class Direct:
+    def __init__(self, directory):
+        import ctranslate2
+        from transformers import M2M100Tokenizer
+        self.tokenizer = M2M100Tokenizer.from_pretrained(
+            str(directory / "direct-source"), local_files_only=True)
+        self.tokenizer.src_lang = "pt"
+        self.model = ctranslate2.Translator(str(directory / "direct-int8"),
+                                          device="cpu", compute_type="int8",
+                                          inter_threads=1, intra_threads=2)
+
+    def encode(self, text):
+        return self.tokenizer.convert_ids_to_tokens(self.tokenizer.encode(text))
+
+    def infer(self, text, language):
+        source = self.encode(text)
+        if not source or len(source) > MAX_INPUT or self.tokenizer.unk_token in source:
+            return []
+        prefix = self.tokenizer.lang_code_to_token[language]
+        result = self.model.translate_batch([source], target_prefix=[[prefix]],
+                    beam_size=4, num_hypotheses=4, max_input_length=MAX_INPUT,
+                    max_decoding_length=MAX_OUTPUT, return_end_token=True, disable_unk=True)[0]
+        candidates = []
+        for tokens in result.hypotheses:
+            if (len(tokens) < 3 or tokens[0] != prefix or tokens[-1] != self.tokenizer.eos_token
+                    or self.tokenizer.unk_token in tokens or len(tokens) >= MAX_OUTPUT):
+                continue
+            candidates.append(self.tokenizer.decode(
+                self.tokenizer.convert_tokens_to_ids(tokens[1:-1]),skip_special_tokens=True))
+        return candidates
+
+
+class Similarity:
+    """Independent multilingual embedding signal, not semantic certification."""
+    def __init__(self, directory):
+        import torch
+        from transformers import AutoModel, AutoTokenizer
+        torch.set_num_threads(2)
+        self.torch = torch
+        path = str(directory / "similarity")
+        self.tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True, trust_remote_code=False)
+        self.model = AutoModel.from_pretrained(path, local_files_only=True,
+                                             trust_remote_code=False,use_safetensors=True).eval()
+
+    def vectors(self, text):
+        # The model card specifies 128 tokens and mean pooling. No silent
+        # truncation: compare every bounded chunk, not only the first one.
+        encode = lambda s:self.tokenizer.encode(s,add_special_tokens=True)
+        parts = builder.segment_text(text,encode,max_tokens=128)
+        if len(parts) > 128:
+            raise ValueError("quality_similarity_limit")
+        batches = []
+        for i in range(0,len(parts),8):
+            inputs = self.tokenizer(parts[i:i+8],padding=True,truncation=False,return_tensors="pt")
+            if inputs["input_ids"].shape[1] > 128:
+                raise ValueError("quality_similarity_truncated")
+            with self.torch.inference_mode():
+                result = self.model(**inputs).last_hidden_state
+                mask = inputs["attention_mask"].unsqueeze(-1).float()
+                pooled = (result*mask).sum(1)/mask.sum(1).clamp(min=1)
+                batches.append(self.torch.nn.functional.normalize(pooled,p=2,dim=1))
+        return self.torch.cat(batches)
+
+    def compare(self, source, target):
+        matrix = self.vectors(source) @ self.vectors(target).T
+        # Symmetric coverage, diagnostic only (can miss negation/units).
+        return min(float(matrix.max(dim=1).values.mean()),float(matrix.max(dim=0).values.mean()))
+
+
+def compare(directory, review_output=None):
+    rows = read_private(directory / "pending.json")
+    if not isinstance(rows,list) or len(rows) > 30:
+        raise ValueError("quality_pending_limit")
+    direct, similarity = Direct(directory), Similarity(directory)
+    totals, methods, reasons, scores = Counter(), Counter(), Counter(), []
+    report = []
+    begin = time.monotonic()
+    for row in rows:
+        product, language = row["product"], row["language"]
+        if language not in LANGUAGES:
+            raise ValueError("quality_target_language")
+        totals["attempted"] += 1
+        candidate, metrics, used = {}, {}, Counter()
+        try:
+            for field in FIELDS:
+                candidate[field], field_methods = context_candidate(
+                    product[field],product["brand"],direct.encode,
+                    lambda text:direct.infer(text,language))
+                used.update(field_methods)
+            if not builder.valid_pair(product,candidate):
+                raise ValueError("quality_direct_pair_invalid")
+            totals["direct_structural_candidate"] += 1
+            methods.update(used)
+        except Exception as exc:
+            code = str(exc) if isinstance(exc,ValueError) and str(exc) in {
+                "quality_direct_integrity","quality_direct_pair_invalid","quality_sentence_too_long",
+                "quality_context_split","quality_source_invalid","ambiguous_brand_span"} else type(exc).__name__
+            reasons[language+":"+code] += 1
+            totals["unresolved"] += 1
+            candidate = {}
+        if candidate:
+            try:
+                for field in FIELDS:
+                    new = similarity.compare(product[field],candidate[field])
+                    old = similarity.compare(product[field],row["baseline"][field]) if row["baseline"] else None
+                    metrics[field] = {"direct":round(new,4),"baseline":round(old,4) if old is not None else None}
+                if row["baseline"]:
+                    delta = min(metrics[k]["direct"]-metrics[k]["baseline"] for k in FIELDS)
+                    scores.append(delta)
+                    totals["similarity_non_decreasing_both_fields" if delta >= 0 else
+                           "similarity_decreased_at_least_one_field"] += 1
+            except Exception:
+                totals["similarity_unavailable"] += 1
+        report.append({**row,"candidate":candidate,"methods":dict(used),"similarity":metrics,
+                       "editorial_review_required":True})
+        if totals["attempted"] % 5 == 0:
+            print(json.dumps({"quality_progress":totals["attempted"],"pending_pairs":len(rows)}),flush=True)
+    if review_output is not None:
+        # Only an explicitly requested private local review file, never CI.
+        write_private(review_output,{"schema":1,"direct_model":DIRECT[0],"direct_revision":DIRECT[1],
+                       "rows":report,"production_authorized":False})
+    print(json.dumps({"quality_comparison":dict(totals),"direct_methods":dict(methods),
+                      "rejection_reasons":dict(reasons),
+                      "minimum_field_similarity_delta_median":round(statistics.median(scores),4) if scores else None,
+                      "editorial_review_pending":len(rows),"semantic_review":"not_performed",
+                      "production_authorized":False,"seconds":round(time.monotonic()-begin,2),
+                      "peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}),flush=True)
+    if totals["unresolved"] or totals["similarity_unavailable"]:
+        raise ValueError("quality_candidate_unresolved")
+    print("QUALITY_COMPARISON_COMPLETED=PASS; editorial approval still required",flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage",choices=("download","convert","collect","compare"))
+    parser.add_argument("--directory",type=Path,required=True)
+    parser.add_argument("--review-output",type=Path)
+    args = parser.parse_args()
+    logging.disable(logging.CRITICAL)
+    try:
+        if (not args.directory.is_absolute() or args.directory.resolve()!=args.directory
+                or not args.directory.is_dir() or args.directory.stat().st_mode & 0o077):
+            raise ValueError("quality_private_directory")
+        if args.review_output is not None and (
+                args.stage!="compare" or os.environ.get("GITHUB_ACTIONS") or
+                not args.review_output.is_absolute() or args.review_output.parent.resolve()!=args.review_output.parent
+                or args.review_output.parent.stat().st_mode & 0o077):
+            raise ValueError("quality_review_output_not_private")
+        if args.stage=="compare":
+            compare(args.directory,args.review_output)
+        else:
+            {"download":download,"convert":convert,"collect":collect}[args.stage](args.directory)
+    except Exception as exc:
+        # No catalogue text, model output or stack traces in public logs.
+        code = str(exc) if isinstance(exc,ValueError) and re.fullmatch(r"quality_[a-z0-9_]+",str(exc)) else type(exc).__name__
+        raise SystemExit("QUALITY_EVALUATION_NOT_APPROVED: "+code) from None
+
+
+if __name__=="__main__":
+    main()

@@ -2,14 +2,14 @@ name: Sevelora - piloto isolado de traducao local
 on:
   pull_request:
     branches: [main]
-    paths: ['scripts/build-catalog-translations.py', 'scripts/refresh-catalog-translations.py', 'scripts/translation-model-pilot.py', 'scripts/translation-pilot-models.json', '.github/workflows/sevelora-translation-pilot.yml']
+    paths: ['scripts/build-catalog-translations.py', 'scripts/refresh-catalog-translations.py', 'scripts/translation-model-pilot.py', 'scripts/translation-pilot-models.json', 'scripts/translation-quality-pilot.py', 'tests/test_translation_quality_pilot.py', '.github/workflows/sevelora-translation-pilot.yml']
   workflow_dispatch:
     inputs:
       scope:
         description: Isolated evaluation scope
         type: choice
-        options: [brand-detail, brand, sample, full]
-        default: brand-detail
+        options: [quality, brand-detail, brand, sample, full]
+        default: quality
 permissions:
   contents: read
 concurrency:
@@ -20,6 +20,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    env:
+      EVALUATION_SCOPE: ${{ inputs.scope || 'quality' }}
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      TOKENIZERS_PARALLELISM: 'false'
     steps:
       - uses: actions/checkout@v5.1.0
         with:
@@ -32,6 +37,8 @@ jobs:
           set -euo pipefail
           umask 077
           dir="$RUNNER_TEMP/translation-pilot"
+          mkdir -p "$dir"
+          chmod 700 "$dir"
           mkdir -p "$dir/models" "$dir/data" "$dir/cache" "$dir/config" "$dir/packages"
           python -m venv "$dir/venv"
           "$dir/venv/bin/python" -m pip install --disable-pip-version-check --no-input 'argostranslate==1.11.0'
@@ -48,9 +55,30 @@ jobs:
                               '--max-time','180','--max-filesize','209715200',m['url'],
                               '-o',str(target/name)],check=True)
           PY
+      - name: Download pinned direct translation and independent similarity models
+        if: env.EVALUATION_SCOPE == 'quality'
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/translation-pilot"
+          "$dir/venv/bin/python" -m pip install --disable-pip-version-check --no-input 'transformers==4.56.2'
+          "$dir/venv/bin/python" scripts/translation-quality-pilot.py download --directory "$dir"
+      - name: Compare only flagged pairs on one snapshot without network
+        if: env.EVALUATION_SCOPE == 'quality'
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/translation-pilot"
+          for stage in collect convert compare; do
+            sudo -n unshare --net --setuid "$(id -u)" --setgid "$(id -g)" -- env \
+              XDG_DATA_HOME="$dir/data" XDG_CACHE_HOME="$dir/cache" XDG_CONFIG_HOME="$dir/config" \
+              ARGOS_PACKAGES_DIR="$dir/packages" ARGOS_MODEL_PROVIDER=OPENNMT ARGOS_DEVICE_TYPE=cpu \
+              ARGOS_CHUNK_TYPE=NONE ARGOS_INTER_THREADS=1 ARGOS_INTRA_THREADS=2 ARGOS_DEBUG=0 \
+              HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 OMP_NUM_THREADS=2 \
+              "$dir/venv/bin/python" scripts/translation-quality-pilot.py "$stage" --directory "$dir"
+          done
       - name: Run actual translation with no network or supplier credentials
-        env:
-          EVALUATION_SCOPE: ${{ inputs.scope || 'brand-detail' }}
+        if: env.EVALUATION_SCOPE != 'quality'
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/translation-pilot"
