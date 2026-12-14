@@ -1,10 +1,11 @@
 [Unit]
-Description=Refresh Sevelora ViveLaVita catalog each morning
+Description=Refresh Sevelora ViveLaVita catalog daily at Portuguese midnight
 
 [Timer]
-OnCalendar=*-*-* 08:40:00 Europe/Madrid
+OnCalendar=*-*-* 00:00:00 Europe/Lisbon
 Persistent=true
-RandomizedDelaySec=5min
+RandomizedDelaySec=0
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target
