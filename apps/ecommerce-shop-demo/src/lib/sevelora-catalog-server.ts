@@ -1,5 +1,6 @@
 import 'server-only';
 import { lstat, readFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { localizeContent } from './core-content-localization.mjs';
 import { contentPolicy, contentSite, contentEngine, approvedMode, projectContent, rawSourceHash } from './sevelora-content-policy.mjs';
 import type {Language} from './sevelora-locale';
@@ -28,7 +29,11 @@ export const getLocalizedCatalog=cache(async function(language:Language):Promise
  const catalog=await getCatalog();
  if(language==="pt-PT"||catalog.stale||!catalog.products.length)return catalog;
  try{
-  const path=catalogPath()+".translations.json";
+  const sourcePath=catalogPath();
+  const directory=join(dirname(sourcePath),"localization");
+  const parent=await lstat(/* turbopackIgnore: true */ directory);
+  if(!parent.isDirectory()||parent.isSymbolicLink())return catalog;
+  const path=join(directory,basename(sourcePath)+".translations.json");
   const stat=await lstat(/* turbopackIgnore: true */ path);
   if(!stat.isFile()||stat.isSymbolicLink()||stat.size>maxOverlayBytes)return catalog;
   const bytes=await readFile(/* turbopackIgnore: true */ path);

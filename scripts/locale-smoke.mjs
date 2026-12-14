@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {profileHash,sourceHash as coreSourceHash} from "../apps/ecommerce-shop-demo/src/lib/core-content-localization.mjs";
 import {contentPolicy,contentSite,contentEngine,approvedMode,projectContent,rawSourceHash,projectText} from "../apps/ecommerce-shop-demo/src/lib/sevelora-content-policy.mjs";
-import {mkdtemp,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,writeFile,rm,mkdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
@@ -20,7 +20,8 @@ const sourceHash=p=>coreSourceHash(contentPolicy,projectContent(p));
 const overlay={schema:1,site:contentSite,engine:contentEngine,profileHash:profileHash(contentPolicy),mode:approvedMode,production_authorized:true,initial_full_approval:true,reviewRequired:[],entries:Object.fromEntries(data.products.map(p=>[p.id,{sourceHash:sourceHash(p),rawSourceHash:rawSourceHash(p),translations:Object.fromEntries(["es","en","fr","de"].map(lang=>[lang,textFor(p,lang)]))}]))};
 assert.equal(projectText("Ruído < 60 dB"),"Ruído inferior a 60 dB");
 assert.equal(projectText("<script>"),"<script>");
-const overlayPath=fixture+".translations.json";
+await mkdir(join(dir,"localization"),{mode:0o700});
+const overlayPath=join(dir,"localization","catalog.json.translations.json");
 await writeFile(overlayPath,JSON.stringify(overlay));
 const origin=process.env.NEXT_PUBLIC_SITE_URL||"https://sevelora.eu",base="http://127.0.0.1:3013";
 const server=spawn(process.execPath,[resolve("apps/ecommerce-shop-demo/node_modules/next/dist/bin/next"),"start","--port","3013","--hostname","127.0.0.1"],{
