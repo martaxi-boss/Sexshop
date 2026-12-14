@@ -403,22 +403,48 @@ def brand_guarded_edge(source, brand, run, stats, mode=None):
         if not 1 <= len(spans) <= 16:
             stats["brand_fragment_span_limit"] += 1
             raise ValueError("brand_segment_integrity")
-        def prose(fragment):
-            if not fragment or not any(c.isalpha() for c in fragment):
-                return fragment
-            left = len(fragment)-len(fragment.lstrip())
-            right = len(fragment.rstrip())
-            core = fragment[left:right]
-            result = run(core, "")
-            if not result or number_sequence(core) != number_sequence(result):
-                raise ValueError("brand_segment_integrity")
-            return fragment[:left]+result.strip()+fragment[right:]
-        parts, end = [], 0
-        for span in spans:
-            parts.extend((prose(source[end:span.start()]), span.group()))
-            end = span.end()
-        parts.append(prose(source[end:]))
-        accepted = valid_brand_result(source, "".join(parts), brand, mode, stats=stats, stage="fragment")
+        def reconstruct(*, preserve_boundaries=False):
+            def prose(fragment):
+                if not fragment or not any(c.isalpha() for c in fragment):
+                    return fragment
+                if preserve_boundaries:
+                    # A model can discard punctuation at a fragment edge.
+                    # Those original separators belong to the immutable
+                    # brand boundary: never translate or reconstruct them.
+                    left = re.match(r"\W*", fragment).end()
+                    right = len(fragment)-re.match(r"\W*", fragment[::-1]).end()
+                else:
+                    left = len(fragment)-len(fragment.lstrip())
+                    right = len(fragment.rstrip())
+                core = fragment[left:right]
+                result = run(core, "")
+                if (not isinstance(result, str) or not any(c.isalpha() for c in result)
+                        or number_sequence(core) != number_sequence(result)):
+                    raise ValueError("brand_segment_integrity")
+                return fragment[:left]+result.strip()+fragment[right:]
+            parts, end = [], 0
+            for span in spans:
+                parts.extend((prose(source[end:span.start()]), span.group()))
+                end = span.end()
+            parts.append(prose(source[end:]))
+            return "".join(parts)
+
+        candidate = reconstruct()
+        accepted = valid_brand_result(source, candidate, brand, mode, stats=stats, stage="fragment")
+        if (accepted is None and mode == "raw"
+                and brand_count(source, brand, "raw") == brand_count(candidate, brand, "raw")
+                and brand_count(candidate, brand, "term") < brand_count(source, brand, "term")
+                and number_sequence(candidate) == number_sequence(source)):
+            # Precisely the observed failure: all literal spans survived
+            # but a translated neighboring fragment swallowed a separator.
+            # Retry only once, freezing the source's edge punctuation.
+            # The existing raw, complete-term and numeric gates still apply.
+            stats["brand_boundary_recovery_attempted"] += 1
+            candidate = reconstruct(preserve_boundaries=True)
+            accepted = valid_brand_result(source, candidate, brand, mode, stats=stats,
+                                          stage="fragment_boundary")
+            if accepted is not None:
+                stats["brand_boundary_recovery"] += 1
         if accepted is not None:
             stats["brand_anchored_recovery_review_required"] += 1
             return accepted

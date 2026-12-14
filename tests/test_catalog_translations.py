@@ -266,6 +266,49 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertEqual(result,"Item Marca size 3 cm.")
         self.assertEqual(module.recovery_review_count(stats),1)
 
+    def test_fragment_recovery_preserves_original_brand_punctuation_boundaries(self):
+        source = "Peça:Marca, medida 20 cm."
+        stats = Counter()
+        calls = []
+        def run(text, brand):
+            calls.append(text)
+            return {"Peça:":"Item", ", medida 20 cm.":"size 20 cm.",
+                    "Peça":"Item", "medida 20 cm":"size 20 cm"}.get(text, "ItemMarca 20 cm.")
+        result = module.brand_guarded_edge(source,"Marca",run,stats)
+        self.assertEqual(result,"Item:Marca, size 20 cm.")
+        self.assertEqual(stats["brand_validation:fragment:complete_brand_term_lost"],1)
+        self.assertEqual(stats["brand_boundary_recovery_attempted"],1)
+        self.assertEqual(stats["brand_boundary_recovery"],1)
+        self.assertEqual(module.recovery_review_count(stats),1)
+        self.assertEqual(module.number_sequence(result),module.number_sequence(source))
+        self.assertEqual(len(calls),6)
+
+    def test_boundary_recovery_still_rejects_wrong_numbers(self):
+        source = "Peça:Marca, medida 20 cm."
+        stats = Counter()
+        def run(text, brand):
+            return {"Peça:":"Item", ", medida 20 cm.":"size 20 cm.",
+                    "Peça":"Item", "medida 20 cm":"size 99 cm"}.get(text,"ItemMarca 20 cm.")
+        with self.assertRaisesRegex(ValueError,"brand_segment_integrity"):
+            module.brand_guarded_edge(source,"Marca",run,stats)
+        self.assertEqual(stats["brand_boundary_recovery_attempted"],1)
+        self.assertEqual(stats["brand_boundary_recovery"],0)
+
+    def test_boundary_recovery_never_bypasses_review(self):
+        source = "Peça:Marca, medida 20 cm."
+        self.p["description"] = source
+        def model(text,language):
+            if text == source and language == "fr":
+                def run(text, brand):
+                    return {"Peça:":"Item", ", medida 20 cm.":"size 20 cm.",
+                            "Peça":"Item", "medida 20 cm":"size 20 cm"}.get(text,"ItemMarca 20 cm.")
+                return module.brand_guarded_edge(text,"Marca",run,model.numeric_recovery_stats)
+            return self.translate(text,language)
+        model.numeric_recovery_stats=Counter()
+        overlay,_=module.build_overlay(self.catalog,{},"engine-v3",model,incremental=True)
+        self.assertNotIn("fr",overlay["entries"]["123"]["translations"])
+        self.assertEqual(overlay["reviewRequired"],[["123","fr"]])
+
     def test_brand_field_path_used_and_review_pair_not_published(self):
         calls = []
         def model(text,language):

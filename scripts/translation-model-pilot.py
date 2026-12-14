@@ -174,7 +174,7 @@ def test_models(catalog, scope="sample", *, baseline=False):
                             for metric,count in delta.items():
                                 if metric.startswith(("brand_validation:", "brand_marker_exception:",
                                                       "brand_fragment_exception:", "brand_fragment_span_limit",
-                                                      "brand_segmented_recovery_failure:", "unresolved_brand:")):
+                                                      "brand_segmented_recovery_failure:", "brand_boundary_recovery", "unresolved_brand:")):
                                     rejection_reasons[language+":"+key+":"+source_mode+":"+metric] += count
                         raise
                 matching_mode = "raw"
@@ -223,7 +223,7 @@ def test_models(catalog, scope="sample", *, baseline=False):
     if baseline:
         return sum(rejected.values())
     if rejected:
-        raise ValueError(scope+"_integrity_rejected")
+        raise ValueError(scope.replace("-","_")+"_integrity_rejected")
     print("LOCAL_TRANSLATION_" + scope.upper() + "_STRUCTURAL_CHECK=PASS; not semantic approval",flush=True)
 
 
