@@ -23,15 +23,24 @@ def source_hash(product):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 NUMBER_LITERAL = re.compile(r"\d+(?:[.,]\d+)*")
+NUMBER_SEQUENCE_LITERAL = re.compile(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)*")
 NUMBER_MARKER = re.compile(r"\[\s*\[\s*(QZ[A-Z]{2})\s*\]\s*\]", re.I)
 
 
 def number_sequence(value):
-    # A three-digit tail is ambiguous across locales: PT 1.000 is one
-    # thousand, while FR 1,000 is one with three decimal places. Keep its
-    # separator literal instead of silently treating the two as equivalent.
-    return tuple(x if re.fullmatch(r"\d{1,3}[.,]\d{3}", x)
-                 else x.replace(",", ".") for x in NUMBER_LITERAL.findall(value))
+    # The source catalogue uses Portuguese notation: 1.000 and the French
+    # grouping 1 000 have the same value. A comma in 1,000 can be a decimal
+    # mark; never conflate it with either thousands notation. Keep mixed
+    # grouping/decimal forms conservative until they can be parsed exactly.
+    def canonical(x):
+        if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", x):
+            return x.replace(".", "")
+        if re.fullmatch(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+", x):
+            return re.sub(r"[ \u00a0\u202f]", "", x)
+        if re.fullmatch(r"\d{1,3},\d{3}", x):
+            return x
+        return x.replace(",", ".")
+    return tuple(canonical(m.group()) for m in NUMBER_SEQUENCE_LITERAL.finditer(value))
 
 
 def numbers(value):
