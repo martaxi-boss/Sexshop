@@ -56,6 +56,39 @@ def reference_sequence(value):
     return tuple(m.group() for m in REFERENCE_LITERAL.finditer(value))
 
 
+REFERENCE_MARKER = re.compile(r"\[\s*\[\s*(RF[A-Z]{2})\s*\]\s*\]", re.I)
+REFERENCE_MARKER_RESIDUE = re.compile(r"\bRF[A-Z]{2}\b", re.I)
+
+
+def mask_references(source):
+    """Protect exact source model tokens without guessing target positions."""
+    if "[[" in source or "]]" in source or REFERENCE_MARKER_RESIDUE.search(source):
+        raise ValueError("ambiguous_reference_marker")
+    matches = list(REFERENCE_LITERAL.finditer(source))
+    if not 1 <= len(matches) <= 64:
+        raise ValueError("reference_marker_limit")
+    pieces, protected, end = [], {}, 0
+    for i, match in enumerate(matches):
+        label = "RF" + chr(65+i//26) + chr(65+i%26)
+        pieces.extend((source[end:match.start()], "[["+label+"]]"))
+        protected[label] = match.group()
+        end = match.end()
+    pieces.append(source[end:])
+    return "".join(pieces), protected
+
+
+def restore_references(candidate, protected):
+    if not isinstance(candidate, str):
+        return None
+    labels = [match.group(1).upper() for match in REFERENCE_MARKER.finditer(candidate)]
+    if labels != list(protected):
+        return None
+    remainder = REFERENCE_MARKER.sub("", candidate)
+    if "[[" in remainder or "]]" in remainder or REFERENCE_MARKER_RESIDUE.search(remainder):
+        return None
+    return REFERENCE_MARKER.sub(lambda match: protected[match.group(1).upper()], candidate)
+
+
 def numeric_candidate(source, candidates):
     """Select the highest-ranked candidate preserving each segment's values.
 
