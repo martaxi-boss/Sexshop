@@ -290,8 +290,8 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertEqual(module.brand_count(target,"X","term"),1)
         self.assertIsNone(module.valid_brand_result(source,target,"X","raw"))
         self.assertEqual(module.valid_brand_result(source,target,"X","term"),target)
-        self.assertTrue(module.safe_translation(source,target,"X",500))
-        self.assertFalse(module.safe_translation(source,target,"X",500,matching_mode="raw"))
+        self.assertFalse(module.safe_translation(source,target,"X",500))
+        self.assertTrue(module.safe_translation(source,target,"X",500,matching_mode="term"))
         self.assertFalse(module.safe_translation(source,"example.","X",500))
         self.assertFalse(module.safe_translation(source,"X X example.","X",500))
 
@@ -321,6 +321,62 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertIsNone(module.valid_brand_result("X artigo.","example.","X","term",
                                                     stats=stats,stage="plain"))
         self.assertEqual(stats["brand_validation:plain:missing_occurrence"],1)
+
+    def test_repeated_brand_segments_preserve_complete_multiword_spans(self):
+        source = " ".join(["Marca Teste 20 cm."]*19)
+        segments = module.repeated_brand_segments(source,"Marca Teste",str.split,max_tokens=14)
+        self.assertEqual(" ".join(segments),source)
+        self.assertEqual(sum(module.brand_count(s,"Marca Teste") for s in segments),19)
+        self.assertTrue(all(1 <= module.brand_count(s,"Marca Teste") <= 8 for s in segments))
+        self.assertTrue(all(len(s.split()) <= 14 for s in segments))
+        # A period within the protected term must not create a split.
+        dotted = " ".join(["Marca. Teste 3 cm."]*18)
+        parts = module.repeated_brand_segments(dotted,"Marca. Teste",str.split)
+        self.assertEqual(" ".join(parts),dotted)
+        self.assertEqual(sum(module.brand_count(s,"Marca. Teste") for s in parts),18)
+
+    def test_repeated_brand_recovery_reuses_guard_and_requires_review(self):
+        source = " ".join(["Marca 20 cm."]*20)
+        stats = Counter()
+        def run(text, brand):
+            if "[[BZAA]]" in text:
+                return text.replace("cm.","cm. translated")
+            # Deliberately lose the brand in the ordinary hypothesis.
+            return text.replace("Marca","Other")
+        with self.assertRaisesRegex(ValueError,"brand_segment_integrity"):
+            module.brand_guarded_edge(source,"Marca",lambda text, brand:"Other 20 cm.",stats)
+        self.assertEqual(stats["brand_fragment_span_limit"],1)
+        recovered = module.recover_repeated_brand_field(source,"Marca",str.split,run,stats)
+        self.assertEqual(module.brand_count(recovered,"Marca"),20)
+        self.assertEqual(module.number_sequence(recovered),module.number_sequence(source))
+        self.assertEqual(stats["brand_segmented_recovery_review_required"],1)
+        self.assertGreaterEqual(module.recovery_review_count(stats),1)
+
+    def test_repeated_brand_recovery_rejects_numeric_damage_and_excess_input(self):
+        source = " ".join(["Marca 20 cm."]*20)
+        stats = Counter()
+        with self.assertRaisesRegex(ValueError,"brand_segment_integrity"):
+            module.recover_repeated_brand_field(source,"Marca",str.split,
+                lambda text,brand:text.replace("20","99"),stats)
+        self.assertEqual(stats["brand_segmented_recovery_review_required"],0)
+        with self.assertRaisesRegex(ValueError,"brand_repeated_source_limit"):
+            module.repeated_brand_segments(" ".join(["Marca"]*257),"Marca",str.split)
+        with self.assertRaisesRegex(ValueError,"brand_repeated_indivisible_segment"):
+            module.repeated_brand_segments("Marca"*20,"Marca",str.split)
+
+    def test_segmented_recovery_review_cannot_auto_publish(self):
+        def protected(text,language,brand):
+            if language == "fr":
+                model.numeric_recovery_stats["brand_segmented_recovery_review_required"] += 1
+            return language+" "+text
+        def model(text,language):
+            self.fail("unprotected model path called")
+        model.translate_with_brand = protected
+        model.numeric_recovery_stats = Counter()
+        overlay,_ = module.build_overlay(self.catalog,{},"engine-v3",model,incremental=True)
+        self.assertEqual(overlay["reviewRequired"],[["123","fr"]])
+        self.assertEqual(overlay["pending"],1)
+        self.assertNotIn("fr",overlay["entries"]["123"]["translations"])
 
 if __name__=="__main__":
     unittest.main()

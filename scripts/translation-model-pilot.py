@@ -135,7 +135,7 @@ def sample_catalog(path, scope="sample"):
     return {"version":1,"merchantId":"vivelavita","feedId":"pt-top2000","products":samples,"stale":False}
 
 
-def test_models(catalog, scope="sample", *, baseline=False, legacy_matching=False):
+def test_models(catalog, scope="sample", *, baseline=False):
     from argostranslate import settings
     if settings.model_provider.name != "OPENNMT" or settings.device != "cpu":
         raise ValueError("offline_engine_configuration")
@@ -162,8 +162,6 @@ def test_models(catalog, scope="sample", *, baseline=False, legacy_matching=Fals
                     try:
                         if baseline:
                             value = translate(product[key],language)
-                        elif legacy_matching:
-                            value = translate.translate_with_brand(product[key],language,product["brand"],matching_mode="raw")
                         else:
                             value = builder.translate_catalog_field(translate,product,key,language)
                         pair[key] = " ".join(value.split())
@@ -176,10 +174,10 @@ def test_models(catalog, scope="sample", *, baseline=False, legacy_matching=Fals
                             for metric,count in delta.items():
                                 if metric.startswith(("brand_validation:", "brand_marker_exception:",
                                                       "brand_fragment_exception:", "brand_fragment_span_limit",
-                                                      "unresolved_brand:")):
+                                                      "brand_segmented_recovery_failure:", "unresolved_brand:")):
                                     rejection_reasons[language+":"+key+":"+source_mode+":"+metric] += count
                         raise
-                matching_mode = "raw" if baseline or legacy_matching else None
+                matching_mode = "raw"
                 if not builder.valid_pair(product,pair,matching_mode=matching_mode):
                     rejected[language] += 1
                     reasons = set()
@@ -210,7 +208,7 @@ def test_models(catalog, scope="sample", *, baseline=False, legacy_matching=Fals
                               "total_products":len(catalog["products"]),
                               "rejected_pairs_so_far":sum(rejected.values()),
                               "review_required_pairs_so_far":sum(review_required.values())}),flush=True)
-    print(json.dumps({"scope":scope,"evaluation":"baseline" if baseline else ("legacy_matching" if legacy_matching else "protected"),
+    print(json.dumps({"scope":scope,"evaluation":"baseline" if baseline else "protected",
         "sample_products":len(catalog["products"]),
         "attempts":dict(totals),"rejected":dict(rejected),
         "rejection_reasons":dict(rejection_reasons),
@@ -223,7 +221,7 @@ def test_models(catalog, scope="sample", *, baseline=False, legacy_matching=Fals
         "anchored_recovery_requires_review": bool(
             builder.recovery_review_count(translate.numeric_recovery_stats)),
         "production_authorized":False}),flush=True)
-    if baseline or legacy_matching:
+    if baseline:
         return sum(rejected.values())
     if rejected:
         raise ValueError(scope+"_integrity_rejected")
@@ -243,11 +241,9 @@ def main():
         if args.scope == "brand":
             # Same snapshot and model archives, old path versus new path.
             test_models(catalog,args.scope,baseline=True)
-        if args.scope == "brand-detail":
-            # Reproduce the two unresolved pivot directions using the previous
-            # matching policy, then compare the corrected policy on exactly
-            # the same records. The remaining targets are not recertified here.
-            test_models(catalog,args.scope,legacy_matching=True)
+        # The brand-detail run already executes the previous raw guard first
+        # and records a bounded recovery only after its proven span-limit
+        # failure. Do not duplicate every unaffected inference.
         test_models(catalog,args.scope)
     except Exception as exc:
         # Do not log model output or product text.

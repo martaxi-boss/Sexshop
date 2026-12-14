@@ -199,3 +199,30 @@ corrected policy on the same FR/DE cohort and records only fixed rejection
 stage/reason categories, never product text or identifiers. Do not claim
 these two actual failures are resolved until the comparison is complete.
 No deployment, model or licence change. The full-catalogue gate remains.
+
+## Evidence-led repeated-brand recovery — 14 Dec 2026
+
+Run 49209280376 compared the same 30 FR/DE pairs. The previous raw
+matching policy rejected two, with confirmed missing occurrences, failed
+marker round trips and the sixteen-span fragment limit. The complete-term
+experiment rejected nine; this is a regression, not a release candidate.
+Restore raw matching in every direction and in final pair validation.
+Retain complete-term classification only for aggregate diagnosis. The
+confirmed remaining failure is on descriptions in EN→FR and EN→DE, where
+the entire field exceeds the existing recovery span budget. Do not merely
+increase the whole-field limit. After that specific previous failure,
+partition the original description at safe word/sentence boundaries,
+never within a brand occurrence; each segment holds at most eight
+occurrences and fits the real tokenizer, including its masked form.
+Use the existing per-direction guard on each presplit segment, recheck
+numeric sequences, brand occurrences and original source order, then
+revalidate the full reassembled field. Cap source length, total spans,
+segments and model token lengths. Reassembly explicitly requires review
+and never auto-publishes. Synthetic regressions reproduce the prior
+span-limit failure, verify repeated multiword brands and reject numeric
+damage. The real FR/DE cohort executes the previous raw guard first and
+records the bounded recovery only for the confirmed failure class. No
+duplicate baseline inference, model change, licence approval or deployment.
+A green structural test is not semantic approval. Full catalogue, remaining
+text/numeric errors, model licensing and the universal Core consumer
+integration remain gates before release.

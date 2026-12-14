@@ -238,13 +238,10 @@ def brand_count(text, brand, mode="raw"):
 
 
 def brand_mode(source, brand):
-    """Use complete terms only if *all* source occurrences are complete terms.
+    """Diagnostic classification only; production validation uses raw matching.
 
-    Example: the brand X in "X example" is one standalone brand, not two.
-    But a source string containing the brand within a longer token might
-    be a model name or identifier. Retain the old conservative raw rule
-    in that case, rather than silently dropping a protected source span.
-    Freeze the policy from the original field through all pivot directions.
+    Run 49209280376 disproved complete-term matching as a general improvement.
+    Keep this helper only to classify aggregate diagnostic evidence.
     """
     return ("term" if brand_count(source, brand, "raw") == brand_count(source, brand, "term")
             else "raw")
@@ -349,7 +346,7 @@ def brand_guarded_edge(source, brand, run, stats, mode=None):
     """
     source = " ".join(source.split())
     brand = " ".join(brand.split())
-    mode = brand_mode(source, brand) if mode is None else mode
+    mode = "raw" if mode is None else mode
     if not brand_count(source, brand, mode):
         return run(source, "")
     if brand_count(source, brand, "raw") != brand_count(source, brand, "term"):
@@ -419,7 +416,8 @@ def brand_guarded_edge(source, brand, run, stats, mode=None):
 
 def recovery_review_count(stats):
     return (stats.get("literal_anchored_recovery_review_required", 0)
-            + stats.get("brand_anchored_recovery_review_required", 0))
+            + stats.get("brand_anchored_recovery_review_required", 0)
+            + stats.get("brand_segmented_recovery_review_required", 0))
 
 
 def translate_catalog_field(translate, product, field, language):
@@ -437,7 +435,7 @@ def safe_translation(source, translated, brand, limit, *, matching_mode=None):
         return False
     if numbers(source) != numbers(translated):
         return False
-    mode = brand_mode(source, brand) if matching_mode is None else matching_mode
+    mode = "raw" if matching_mode is None else matching_mode
     if brand_count(source, brand, mode) and brand_count(source, brand, mode) != brand_count(translated, brand, mode):
         return False
     return True
@@ -598,6 +596,107 @@ def segment_text(text, encode, max_tokens=MAX_SEGMENT_TOKENS):
     return parts
 
 
+def repeated_brand_segments(source, brand, encode, *, max_tokens=MAX_SEGMENT_TOKENS):
+    """Split only at safe whitespace, never through an original brand span.
+
+    Bound each recovery segment to eight occurrences and the real model's
+    tokenizer limit, rather than raising the existing sixteen-span limit
+    for arbitrary full descriptions. Retain sentence boundaries when possible.
+    A long indivisible token or ambiguous source span fails closed.
+    """
+    source = " ".join(source.split())
+    spans = brand_spans(source, brand, "raw")
+    if not 17 <= len(spans) <= 256 or len(source) > 12000:
+        raise ValueError("brand_repeated_source_limit")
+    if not 1 <= max_tokens <= MAX_SEGMENT_TOKENS:
+        raise ValueError("translation_token_limit")
+
+    # A multiword brand is one indivisible atom. A brand containing an
+    # internal period is not split by the normal sentence splitter here.
+    boundaries = [i for i, char in enumerate(source) if char == " "
+                  and not any(span.start() <= i < span.end() for span in spans)]
+    atoms = []
+    start = 0
+    for stop in boundaries + [len(source)]:
+        atom = source[start:stop]
+        if atom:
+            atoms.append(atom)
+        start = stop+1
+
+    def fits(text):
+        count = brand_count(text, brand)
+        if count > 8 or len(encode(text)) > max_tokens:
+            return False
+        # The protected marker round trip must also fit in the real model.
+        # An already ambiguous marker source is not made less safe: it can
+        # still use the existing literal-fragment path, which requires review.
+        if count:
+            try:
+                masked, _ = mask_brand(text, brand)
+            except ValueError:
+                return True
+            return len(encode(masked)) <= max_tokens
+        return True
+
+    segments, chunk = [], ""
+    for atom in atoms:
+        candidate = (chunk+" "+atom).strip()
+        if not fits(candidate):
+            if not chunk or not fits(atom):
+                raise ValueError("brand_repeated_indivisible_segment")
+            segments.append(chunk)
+            chunk = atom
+        else:
+            chunk = candidate
+        if chunk.endswith((".", "!", "?", ";")):
+            segments.append(chunk)
+            chunk = ""
+        if len(segments) > 128:
+            raise ValueError("brand_repeated_segment_limit")
+    if chunk:
+        segments.append(chunk)
+    if (not 2 <= len(segments) <= 128 or " ".join(segments) != source
+            or sum(brand_count(part, brand) for part in segments) != len(spans)
+            or not all(fits(part) for part in segments)):
+        raise ValueError("brand_repeated_segmentation_integrity")
+    return segments
+
+
+def recover_repeated_brand_field(source, brand, encode, run, stats):
+    """Retry only the proven whole-description span-limit failure.
+
+    Reuse the same per-direction guard on smaller, source-preserving
+    segments. Revalidate *the whole field* afterwards. Any successful
+    reassembly is explicitly review-required, not automatically published.
+    """
+    stats["brand_segmented_recovery_attempted"] += 1
+    try:
+        parts = repeated_brand_segments(source, brand, encode)
+        results = []
+        for part in parts:
+            result = brand_guarded_edge(part, brand, run, stats, "raw")
+            checked = valid_brand_result(part, result, brand, "raw", stats=stats,
+                                         stage="bounded_segment")
+            if checked is None:
+                raise ValueError("brand_segment_integrity")
+            results.append(checked)
+        accepted = valid_brand_result(" ".join(source.split()), " ".join(results), brand,
+                                      "raw", stats=stats, stage="bounded_reassembly")
+        if accepted is None:
+            raise ValueError("brand_segment_integrity")
+        stats["brand_segmented_recovery_review_required"] += 1
+        return accepted
+    except ValueError as exc:
+        # Fixed reason categories only; no source or generated text.
+        if str(exc) not in {"brand_repeated_source_limit", "brand_repeated_indivisible_segment",
+                            "brand_repeated_segment_limit", "brand_repeated_segmentation_integrity",
+                            "ambiguous_brand_span", "brand_segment_integrity",
+                            "numeric_segment_integrity", "translation_token_limit"}:
+            raise
+        stats["brand_segmented_recovery_failure:"+str(exc)] += 1
+        raise ValueError("brand_segment_integrity") from None
+
+
 def route_translator(edges):
     if set(edges) != set(MODEL_VERSIONS) or not all(callable(e) for e in edges.values()):
         raise ValueError("local_model_direction_missing")
@@ -652,7 +751,7 @@ def argos_translator():
     def make_edge(pkg):
         engine = None
 
-        def run(text, brand="", mode="raw"):
+        def run(text, brand="", mode="raw", *, presplit=False):
             nonlocal engine
             if engine is None:
                 engine = ctranslate2.Translator(
@@ -671,7 +770,13 @@ def argos_translator():
                 return [item.value for item in result]
 
             translated = []
-            for part in segment_text(text, pkg.tokenizer.encode):
+            if presplit:
+                if not text.strip() or len(pkg.tokenizer.encode(text)) > MAX_SEGMENT_TOKENS:
+                    raise ValueError("translation_token_limit")
+                parts = [text]
+            else:
+                parts = segment_text(text, pkg.tokenizer.encode)
+            for part in parts:
                 try:
                     result = translate_numeric_segment(part, infer, numeric_stats)
                     if brand_count(part, brand, mode) and preserve_brand_spelling(part, result, brand, mode) is None:
@@ -701,15 +806,35 @@ def argos_translator():
     def translate_with_brand(text, language, brand, *, matching_mode=None):
         if language not in ROUTES:
             raise ValueError("unsupported_translation_language")
-        mode = brand_mode(text, brand) if matching_mode is None else matching_mode
+        # Restore the previous, better-performing conservative policy.
+        # The term-only experiment remains diagnostic, never the default.
+        mode = "raw" if matching_mode is None else matching_mode
+        brand = " ".join(brand.split())
         for direction in ROUTES[language]:
+            edge = edges[direction]
+            source = text
+            before_limit = numeric_stats["brand_fragment_span_limit"]
             try:
-                edge = edges[direction]
-                text = brand_guarded_edge(text, brand, lambda value, term: edge(value, term, mode),
+                text = brand_guarded_edge(source, brand, lambda value, term: edge(value, term, mode),
                                           numeric_stats, mode)
             except ValueError as exc:
-                if str(exc) == "brand_segment_integrity":
-                    numeric_stats["unresolved_brand:"+"-".join(direction)] += 1
+                if str(exc) != "brand_segment_integrity":
+                    raise
+                # Only the failure class established by the actual comparison
+                # gets the new recovery; other errors remain visible.
+                if (mode == "raw" and numeric_stats["brand_fragment_span_limit"] > before_limit
+                        and brand_count(" ".join(source.split()), brand) > 16):
+                    try:
+                        text = recover_repeated_brand_field(
+                            source, brand, models[direction].tokenizer.encode,
+                            lambda value, term: edge(value, term, "raw", presplit=True),
+                            numeric_stats)
+                        numeric_stats["brand_recovered_direction:"+"-".join(direction)] += 1
+                        continue
+                    except ValueError as recovery_error:
+                        if str(recovery_error) != "brand_segment_integrity":
+                            raise
+                numeric_stats["unresolved_brand:"+"-".join(direction)] += 1
                 raise
         return text
 
