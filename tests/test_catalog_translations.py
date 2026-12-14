@@ -84,6 +84,11 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertIsNone(module.numeric_candidate(source, ["Part 12.5 cm."]))
         self.assertIsNone(module.numeric_candidate("Sem números", ["Part 1"]))
         self.assertEqual(module.numeric_candidate("Peça 1,5 cm", ["Part 1.5 cm"]), "Part 1.5 cm")
+        # A three-digit fractional tail has conflicting meanings in FR/PT;
+        # it cannot be normalized by swapping punctuation without a locale.
+        self.assertIsNone(module.numeric_candidate("Até 1.000 modos", ["Jusqu'à 1,000 modes"]))
+        self.assertEqual(module.numeric_candidate("Até 1.000 modos", ["Jusqu'à 1.000 modes"]),
+                         "Jusqu'à 1.000 modes")
 
     def test_numeric_masks_round_trip_and_reject_ambiguity(self):
         source = "Peça 12,5 cm e 3 mm."
