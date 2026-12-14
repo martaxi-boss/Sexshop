@@ -115,6 +115,14 @@ def review_field(source,brand,field,language,direct,native):
                                       lambda c:q.builder.restore_numeric_literals(c,protected))
                 except ValueError:
                     pass
+            if q.builder.reference_sequence(segment):
+                try:
+                    masked,protected=q.builder.mask_references(segment)
+                    if text==masked:
+                        return record("reference_marker",candidates,
+                                      lambda c:q.builder.restore_references(c,protected))
+                except ValueError:
+                    pass
             # A different input indicates a changed upstream pipeline. Do
             # not mislabel it as a particular source/recovery.
             raise ValueError("private_review_unexpected_inference_input")
