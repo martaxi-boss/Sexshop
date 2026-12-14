@@ -89,6 +89,12 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertIsNone(module.numeric_candidate("Até 1.000 modos", ["Jusqu'à 1,000 modes"]))
         self.assertEqual(module.numeric_candidate("Até 1.000 modos", ["Jusqu'à 1.000 modes"]),
                          "Jusqu'à 1.000 modes")
+        self.assertEqual(module.numeric_candidate("Até 1.000 modos", ["Jusqu'à 1 000 modes"]),
+                         "Jusqu'à 1 000 modes")
+        self.assertEqual(module.numeric_candidate("Até 1.000 modos", ["Jusqu'à 1000 modes"]),
+                         "Jusqu'à 1000 modes")
+        self.assertIsNone(module.numeric_candidate("1.000 modos", ["1,000 modes"]))
+        self.assertIsNone(module.numeric_candidate("1.000 modos", ["1 001 modes"]))
 
     def test_trademark_remains_on_source_brand(self):
         source="Conheça Marca™ com 2 modos."
