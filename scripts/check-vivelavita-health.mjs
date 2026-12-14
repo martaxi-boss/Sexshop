@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
-import {slotForProduct} from './vivelavita-selection-policy.mjs';
+import {slotForProduct,slots} from './vivelavita-selection-policy.mjs';
 export function catalogHealth(c,now=Date.now(),maxAgeHours=36){
   if(c.version!==1||c.merchantId!=='vivelavita'||c.feedId!=='pt-top2000'||!Array.isArray(c.products))throw Error('catalog_identity');
   const age=(now-Date.parse(c.updatedAt))/3600000;
@@ -14,7 +14,11 @@ export function catalogHealth(c,now=Date.now(),maxAgeHours=36){
     const u=new URL(p.affiliateUrl),i=new URL(p.image);
     if(u.protocol!=='https:'||u.hostname!=='www.vivelavita.com'||u.username||u.password||u.port||u.searchParams.get('af')!=='WBOCBOLI'||u.searchParams.get('utm_campaign')!=='feed'||i.protocol!=='https:'||i.hostname!=='www.vivelavita.com'||i.username||i.password||i.port||!i.pathname.startsWith('/data/productos/'))throw Error('catalog_link');
   }
-  return {products:c.products.length,categories:new Set(c.products.map(p=>p.categories[0])).size,ageHours:Math.round(age*100)/100};
+  const missingByCategory={};
+  for(const slot of slots.values())if(!usedSlots.has(slot.id))missingByCategory[slot.category]=(missingByCategory[slot.category]??0)+1;
+  const missingSlots=slots.size-usedSlots.size;
+  if(c.missingSlots!==undefined&&c.missingSlots!==missingSlots)throw Error('catalog_missing_count');
+  return {products:c.products.length,categories:new Set(c.products.map(p=>p.categories[0])).size,ageHours:Math.round(age*100)/100,missingSlots,missingByCategory};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{

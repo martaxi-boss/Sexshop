@@ -69,5 +69,17 @@ const third=normalizeVivelavita([...before,...extras.map((p,i)=>i===0?{...p,avai
 assert.equal(third.products.length,300);
 assert.ok(!third.products.some(p=>p.id===extras[0].id));
 assert.equal(third.replacementCount,2);
+// Production's pre-migration JSON had no selectionSlot or sourceCategory.
+const legacy={...catalog,products:catalog.products.map(({selectionSlot,sourceCategory,...p})=>p)};
+const migrated=normalizeVivelavita(before,new Date(),legacy);
+assert.deepEqual(new Set(migrated.products.map(p=>p.id)),new Set(catalog.products.map(p=>p.id)));
+assert.equal(catalogHealth(migrated).missingSlots,0);
+assert.deepEqual(catalogHealth(noExtra).missingByCategory,noExtra.missingByCategory);
+assert.throws(()=>catalogHealth({...replaced,missingSlots:3}),/catalog_missing_count/);
+const schedule=(await import('node:fs/promises')).readFile;
+const timer=await schedule(new URL('../infra/sexshop-vivelavita-sync.timer',import.meta.url),'utf8');
+assert.equal((timer.match(/^OnCalendar=/gm)||[]).length,1);
+assert.ok(timer.includes('OnCalendar=*-*-* 00:00:00 Europe/Lisbon'));
+assert.ok(timer.includes('Persistent=true'));
 console.log('VIVELAVITA_DAILY_REPLACEMENT=PASS');
 console.log('VIVELAVITA_CATALOG_TEST=PASS');

@@ -3,7 +3,8 @@ import { isKnownPath } from "@/lib/known-paths";
 import {explicitRoute,resolveLocale,publicDocument} from "@/lib/sevelora-locale";
 
 // A fresh nonce per request, sent as the Content-Security-Policy. Next reads the nonce from
-// the request's CSP header and puts it on its own scripts.
+// the request's CSP header and puts it on its own scripts; the root layout reads x-nonce for
+// anything else that needs it (nuvui's ScrollArea, next/script).
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
@@ -11,6 +12,7 @@ export function proxy(request: NextRequest) {
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
+    // nuvui: ScrollArea's one <style> element takes the nonce; components set style attributes.
     `style-src 'self' ${isDev ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' blob: data: https://www.vivelavita.com",
@@ -33,8 +35,9 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("x-sevelora-locale-prefix",locale.prefix);
   requestHeaders.set("x-sevelora-geo",locale.geo?"1":"0");
 
-  // Reject retired demo routes and unrecognized locale prefixes before rendering.
-  // Product/category existence is checked by the live catalogue pages.
+  // A product, collection or policy that doesn't exist is rewritten to a path no route
+  // matches, so it renders the not-found page with a real 404 status. A streamed page can
+  // only say "not found" in its body, after the 200 has gone out.
   const path=explicit?.path??request.nextUrl.pathname;
   const response = !isKnownPath(path)
     ? NextResponse.rewrite(new URL("/__not-found",request.url),{request:{headers:requestHeaders}})

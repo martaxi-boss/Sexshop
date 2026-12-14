@@ -1,4 +1,6 @@
-import {readFile, writeFile, mkdir, rename} from 'node:fs/promises';
+import {readFile, mkdir, rename, open, unlink} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {catalogHealth} from './check-vivelavita-health.mjs';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseCsv} from './parse-csv.mjs';
@@ -117,8 +119,19 @@ export async function syncVivelavita(){
   let previous=null;
   try{previous=JSON.parse(await readFile(out,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
   const catalog=normalizeVivelavita(parseCsv(Buffer.concat(chunks).toString('utf8')),new Date(),previous);
+  catalogHealth(catalog);
   await mkdir(dirname(out),{recursive:true});
-  const temp=out+'.tmp';await writeFile(temp,JSON.stringify(catalog),{mode:0o640});await rename(temp,out);
-  console.log(JSON.stringify({status:'updated',products:catalog.products.length,sourceProducts:catalog.sourceProducts,replacementCount:catalog.replacementCount,missingSlots:catalog.missingSlots,missingByCategory:catalog.missingByCategory,updatedAt:catalog.updatedAt}));
+  const temp=out+'.tmp-'+randomUUID();
+  let handle;
+  try{
+    handle=await open(temp,'wx',0o640);
+    await handle.writeFile(JSON.stringify(catalog));
+    await handle.sync();await handle.close();handle=undefined;
+    await rename(temp,out);
+  }finally{
+    if(handle)await handle.close();
+    await unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e;});
+  }
+  console.log(JSON.stringify({status:'updated',products:catalog.products.length,sourceProducts:catalog.sourceProducts,replacementCount:catalog.replacementCount,missingSlots:catalog.missingSlots,missingByCategory:catalog.missingByCategory,added:catalog.products.filter(p=>!previous?.products.some(x=>x.id===p.id)).length,removed:previous?.products.filter(p=>!catalog.products.some(x=>x.id===p.id)).length??0,updatedAt:catalog.updatedAt}));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)syncVivelavita().catch(()=>{console.error('VIVELAVITA_SYNC_FAILED: previous catalog preserved; inspect private feed configuration.');process.exitCode=1;});

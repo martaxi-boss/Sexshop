@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {createHash} from "node:crypto";
+import {profileHash,sourceHash as coreSourceHash} from "../apps/ecommerce-shop-demo/src/lib/core-content-localization.mjs";
+import {contentPolicy,contentSite,contentEngine,approvedMode,projectContent} from "../apps/ecommerce-shop-demo/src/lib/sevelora-content-policy.mjs";
 import {mkdtemp,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
@@ -15,8 +16,8 @@ const textFor=(p,language)=>({
  fr:{name:"Article de test "+p.id,description:"Description de test "+p.id},
  de:{name:"Testartikel "+p.id,description:"Testbeschreibung "+p.id}
 })[language]||{name:p.name,description:p.description};
-const sourceHash=p=>createHash("sha256").update(JSON.stringify([p.name,p.description,p.brand])).digest("hex");
-const overlay={schema:1,sourceLanguage:"pt-PT",engine:"synthetic-tests-only",mode:"madlad-approved-v1",production_authorized:true,entries:Object.fromEntries(data.products.map(p=>[p.id,{sourceHash:sourceHash(p),translations:Object.fromEntries(["es","en","fr","de"].map(lang=>[lang,textFor(p,lang)]))}]))};
+const sourceHash=p=>coreSourceHash(contentPolicy,projectContent(p));
+const overlay={schema:1,site:contentSite,engine:contentEngine,profileHash:profileHash(contentPolicy),mode:approvedMode,production_authorized:true,reviewRequired:[],entries:Object.fromEntries(data.products.map(p=>[p.id,{sourceHash:sourceHash(p),translations:Object.fromEntries(["es","en","fr","de"].map(lang=>[lang,textFor(p,lang)]))}]))};
 const overlayPath=fixture+".translations.json";
 await writeFile(overlayPath,JSON.stringify(overlay));
 const origin=process.env.NEXT_PUBLIC_SITE_URL||"https://sevelora.eu",base="http://127.0.0.1:3013";
@@ -108,7 +109,7 @@ try{
  await writeFile(overlayPath,JSON.stringify(overlay));
  let fallback=await (await fetch(base+"/api/catalogo?lang=es")).json();
  assert.equal(fallback.products.find(x=>x.id===first.id).name,first.name,"stale translation rejected");
- await writeFile(overlayPath,JSON.stringify({...overlay,mode:"madlad-candidates-v1",production_authorized:false}));
+ await writeFile(overlayPath,JSON.stringify({...overlay,mode:"google-languageapp-candidates-v1",production_authorized:false}));
  const staged=await (await fetch(base+"/api/catalogo?lang=fr")).json();
  assert.equal(staged.products.find(x=>x.id===first.id).name,first.name,"private candidate cache must never render");
  await writeFile(overlayPath,"not-json");
