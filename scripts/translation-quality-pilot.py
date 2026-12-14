@@ -205,7 +205,8 @@ def exact_candidate(source, candidates, brand, *, stats=None, stage="direct"):
             continue
         if ("[[" in candidate or "]]" in candidate
                 or builder.NUMBER_MARKER.search(candidate)
-                or builder.BRAND_MARKER_RESIDUE.search(candidate)):
+                or builder.BRAND_MARKER_RESIDUE.search(candidate)
+                or builder.REFERENCE_MARKER_RESIDUE.search(candidate)):
             stats[stage+":marker_residue"] += 1
             continue
         result = builder.valid_brand_result(source,candidate,brand,stats=stats,stage=stage)
@@ -247,6 +248,18 @@ def context_candidate(source, brand, encode, infer, *, stats=None, sentence_firs
                         stats["brand_marker:token_limit"] += 1
                 except ValueError:
                     stats["brand_marker:source_invalid"] += 1
+            if result is None and builder.reference_sequence(segment):
+                try:
+                    masked, protected = builder.mask_references(segment)
+                    if len(encode(masked)) <= MAX_INPUT:
+                        restored = [builder.restore_references(c,protected) for c in infer(masked)]
+                        result = exact_candidate(segment,restored,brand,stats=stats,stage="reference_marker")
+                        if result is not None:
+                            methods["exact_reference_marker"] += 1
+                    else:
+                        stats["reference_marker:token_limit"] += 1
+                except ValueError:
+                    stats["reference_marker:source_invalid"] += 1
             if result is None and builder.NUMBER_LITERAL.search(segment):
                 try:
                     masked, protected = builder.mask_numeric_literals(segment)
