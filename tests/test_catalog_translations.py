@@ -103,6 +103,13 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertFalse(module.safe_translation(source,"Découvrez Marca avec 2 modes ™.","Marca",500))
         self.assertTrue(module.safe_translation(source,"Découvrez Marca™ avec 2 modes.","Marca",500))
 
+    def test_product_model_references_keep_exact_spelling(self):
+        source="Kiiroo Ônix+ e Pearl2+ com IPX7."
+        self.assertEqual(module.reference_sequence(source),("Ônix+","Pearl2+","IPX7"))
+        self.assertFalse(module.safe_translation(source,"Kiiroo Onix+ et Pearl2+ avec IPX7.","Kiiroo",500))
+        self.assertIsNone(module.valid_brand_result(source,"Kiiroo Ônix+ et Pearl2+ avec IPX8.","Kiiroo"))
+        self.assertTrue(module.safe_translation(source,"Kiiroo Ônix+ et Pearl2+ avec IPX7.","Kiiroo",500))
+
     def test_numeric_masks_round_trip_and_reject_ambiguity(self):
         source = "Peça 12,5 cm e 3 mm."
         masked, values = module.mask_numeric_literals(source)
