@@ -8,8 +8,8 @@ on:
       scope:
         description: Isolated evaluation scope
         type: choice
-        options: [brand, sample, full]
-        default: brand
+        options: [brand-detail, brand, sample, full]
+        default: brand-detail
 permissions:
   contents: read
 concurrency:
@@ -50,7 +50,7 @@ jobs:
           PY
       - name: Run actual translation with no network or supplier credentials
         env:
-          EVALUATION_SCOPE: ${{ inputs.scope || 'brand' }}
+          EVALUATION_SCOPE: ${{ inputs.scope || 'brand-detail' }}
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/translation-pilot"

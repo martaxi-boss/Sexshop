@@ -224,32 +224,54 @@ BRAND_MARKER = re.compile(r"\[\s*\[\s*(BZ[A-Z]{2})\s*\]\s*\]", re.I)
 BRAND_MARKER_RESIDUE = re.compile(r"\bBZ[A-Z]{2}\b", re.I)
 
 
-def brand_count(text, brand):
-    return text.casefold().count(brand.casefold()) if brand else 0
+def brand_pattern(brand, mode):
+    if mode not in ("raw", "term"):
+        raise ValueError("invalid_brand_matching_mode")
+    literal = re.escape(brand)
+    return r"(?<!\w)" + literal + r"(?!\w)" if mode == "term" else literal
 
 
-def brand_spans(source, brand):
+def brand_count(text, brand, mode="raw"):
+    if not brand:
+        return 0
+    return len(re.findall(brand_pattern(brand.casefold(), mode), text.casefold()))
+
+
+def brand_mode(source, brand):
+    """Use complete terms only if *all* source occurrences are complete terms.
+
+    Example: the brand X in "X example" is one standalone brand, not two.
+    But a source string containing the brand within a longer token might
+    be a model name or identifier. Retain the old conservative raw rule
+    in that case, rather than silently dropping a protected source span.
+    Freeze the policy from the original field through all pivot directions.
+    """
+    return ("term" if brand_count(source, brand, "raw") == brand_count(source, brand, "term")
+            else "raw")
+
+
+def brand_spans(source, brand, mode="raw"):
     if not brand:
         return []
-    matches = [m for m in re.finditer(re.escape(brand), source, re.I)
+    matches = [m for m in re.finditer(brand_pattern(brand, mode), source, re.I)
                if m.group().casefold() == brand.casefold()]
-    if len(matches) != brand_count(source, brand):
+    if len(matches) != brand_count(source, brand, mode):
         raise ValueError("ambiguous_brand_span")
     return matches
 
 
-def preserve_brand_spelling(source, candidate, brand):
+def preserve_brand_spelling(source, candidate, brand, mode="raw"):
     """Match literal occurrences, never invent a missing brand or append one."""
     if not isinstance(candidate, str) or not candidate.strip():
         return None
-    count = brand_count(source, brand)
+    count = brand_count(source, brand, mode)
     if not count:
         return candidate
-    if brand_count(candidate, brand) != count:
+    if brand_count(candidate, brand, mode) != count:
         return None
     try:
-        originals = brand_spans(source, brand)
-        matches = brand_spans(candidate, brand)
+        originals = brand_spans(source, brand, mode)
+        matches = brand_spans(candidate, brand, mode)
     except ValueError:
         return None
     pieces, end = [], 0
@@ -260,10 +282,10 @@ def preserve_brand_spelling(source, candidate, brand):
     return "".join(pieces)
 
 
-def mask_brand(source, brand):
+def mask_brand(source, brand, mode="raw"):
     if "[[" in source or "]]" in source or BRAND_MARKER_RESIDUE.search(source):
         raise ValueError("ambiguous_brand_marker")
-    spans = brand_spans(source, brand)
+    spans = brand_spans(source, brand, mode)
     if not 1 <= len(spans) <= 64:
         raise ValueError("brand_marker_limit")
     parts, protected, end = [], {}, 0
@@ -289,15 +311,35 @@ def restore_brand(candidate, protected):
     return BRAND_MARKER.sub(lambda m: protected[m.group(1).upper()], candidate)
 
 
-def valid_brand_result(source, candidate, brand):
-    result = preserve_brand_spelling(source, candidate, brand)
-    if (result is None or number_sequence(source) != number_sequence(result)
-            or re.search(r"[\x00-\x1f\x7f<>]", result)):
+def valid_brand_result(source, candidate, brand, mode="raw", *, stats=None, stage="candidate"):
+    # Report only fixed reason names. Never report the brand, text or ID.
+    reason = None
+    if not isinstance(candidate, str) or not candidate.strip():
+        reason = "empty_or_marker_roundtrip"
+    elif brand_count(source, brand, mode) != brand_count(candidate, brand, mode):
+        reason = ("missing_occurrence" if brand_count(candidate, brand, mode) <
+                  brand_count(source, brand, mode) else "extra_occurrence")
+        if (mode == "raw" and brand_count(source, brand, "term") > 0
+                and brand_count(source, brand, "term") == brand_count(candidate, brand, "term")):
+            reason = "raw_mismatch_with_equal_complete_terms"
+    result = preserve_brand_spelling(source, candidate, brand, mode) if reason is None else None
+    if reason is None and result is None:
+        reason = "ambiguous_span"
+    if reason is None and number_sequence(source) != number_sequence(result):
+        reason = "numeric_sequence"
+    if reason is None and re.search(r"[\x00-\x1f\x7f<>]", result):
+        reason = "invalid_text"
+    if reason is not None:
+        if stats is not None:
+            stats["brand_validation:"+stage+":"+reason] += 1
         return None
+    if (stats is not None and mode == "term"
+            and brand_count(source, brand, "raw") != brand_count(result, brand, "raw")):
+        stats["brand_incidental_substring_distinguished"] += 1
     return result
 
 
-def brand_guarded_edge(source, brand, run, stats):
+def brand_guarded_edge(source, brand, run, stats, mode=None):
     """Normal hypotheses first; bounded placeholder recovery on mismatch.
 
     run(text, brand) is one actual local model direction. Do not repair a
@@ -307,8 +349,11 @@ def brand_guarded_edge(source, brand, run, stats):
     """
     source = " ".join(source.split())
     brand = " ".join(brand.split())
-    if not brand_count(source, brand):
+    mode = brand_mode(source, brand) if mode is None else mode
+    if not brand_count(source, brand, mode):
         return run(source, "")
+    if brand_count(source, brand, "raw") != brand_count(source, brand, "term"):
+        stats["brand_source_contains_embedded_occurrence:"+mode] += 1
     prior_error = None
     try:
         plain = run(source, brand)
@@ -317,14 +362,14 @@ def brand_guarded_edge(source, brand, run, stats):
             raise
         prior_error = exc
         plain = None
-    accepted = valid_brand_result(source, plain, brand)
+    accepted = valid_brand_result(source, plain, brand, mode, stats=stats, stage="plain")
     if accepted is not None:
         return accepted
     stats["brand_guard_recovery_attempted"] += 1
     try:
-        masked, protected = mask_brand(source, brand)
+        masked, protected = mask_brand(source, brand, mode)
         restored = restore_brand(run(masked, ""), protected)
-        accepted = valid_brand_result(source, restored, brand)
+        accepted = valid_brand_result(source, restored, brand, mode, stats=stats, stage="marker")
         if accepted is not None:
             stats["brand_marker_recovery"] += 1
             return accepted
@@ -333,12 +378,14 @@ def brand_guarded_edge(source, brand, run, stats):
                             "brand_marker_limit", "ambiguous_numeric_marker",
                             "numeric_segment_integrity", "translation_token_limit"}:
             raise
+        stats["brand_marker_exception:"+str(exc)] += 1
 
     # Last resort: exact immutable brand spans, no inferred placement.
     # Never label a fragmented translation as ready for automatic publication.
     try:
-        spans = brand_spans(source, brand)
+        spans = brand_spans(source, brand, mode)
         if not 1 <= len(spans) <= 16:
+            stats["brand_fragment_span_limit"] += 1
             raise ValueError("brand_segment_integrity")
         def prose(fragment):
             if not fragment or not any(c.isalpha() for c in fragment):
@@ -355,7 +402,7 @@ def brand_guarded_edge(source, brand, run, stats):
             parts.extend((prose(source[end:span.start()]), span.group()))
             end = span.end()
         parts.append(prose(source[end:]))
-        accepted = valid_brand_result(source, "".join(parts), brand)
+        accepted = valid_brand_result(source, "".join(parts), brand, mode, stats=stats, stage="fragment")
         if accepted is not None:
             stats["brand_anchored_recovery_review_required"] += 1
             return accepted
@@ -363,6 +410,7 @@ def brand_guarded_edge(source, brand, run, stats):
         if str(exc) not in {"ambiguous_brand_span", "brand_segment_integrity",
                             "numeric_segment_integrity", "translation_token_limit"}:
             raise
+        stats["brand_fragment_exception:"+str(exc)] += 1
     stats["unresolved_brand_segment"] += 1
     if prior_error is not None:
         raise prior_error
@@ -382,22 +430,23 @@ def translate_catalog_field(translate, product, field, language):
     return " ".join(value.split())
 
 
-def safe_translation(source, translated, brand, limit):
+def safe_translation(source, translated, brand, limit, *, matching_mode=None):
     if not isinstance(translated, str):
         return False
     if not translated.strip() or len(translated) > limit or re.search(r"[\x00-\x1f\x7f<>]", translated):
         return False
     if numbers(source) != numbers(translated):
         return False
-    if brand_count(source, brand) and brand_count(source, brand) != brand_count(translated, brand):
+    mode = brand_mode(source, brand) if matching_mode is None else matching_mode
+    if brand_count(source, brand, mode) and brand_count(source, brand, mode) != brand_count(translated, brand, mode):
         return False
     return True
 
-def valid_pair(product, pair):
+def valid_pair(product, pair, *, matching_mode=None):
     if not isinstance(pair, dict):
         return False
-    return (safe_translation(product["name"], pair.get("name"), product["brand"], 500)
-            and safe_translation(product["description"], pair.get("description"), product["brand"], 12000)
+    return (safe_translation(product["name"], pair.get("name"), product["brand"], 500, matching_mode=matching_mode)
+            and safe_translation(product["description"], pair.get("description"), product["brand"], 12000, matching_mode=matching_mode)
             and pair["description"].strip().casefold() != product["description"].strip().casefold())
 
 def build_overlay(catalog, previous, engine, translate, *, incremental=False,
@@ -603,7 +652,7 @@ def argos_translator():
     def make_edge(pkg):
         engine = None
 
-        def run(text, brand=""):
+        def run(text, brand="", mode="raw"):
             nonlocal engine
             if engine is None:
                 engine = ctranslate2.Translator(
@@ -625,11 +674,11 @@ def argos_translator():
             for part in segment_text(text, pkg.tokenizer.encode):
                 try:
                     result = translate_numeric_segment(part, infer, numeric_stats)
-                    if brand_count(part, brand) and preserve_brand_spelling(part, result, brand) is None:
+                    if brand_count(part, brand, mode) and preserve_brand_spelling(part, result, brand, mode) is None:
                         # Prefer an actual alternative hypothesis that already
                         # contains the correct brand, before using placeholders.
                         for alternative in infer(part, 4):
-                            alternative = valid_brand_result(part, alternative, brand)
+                            alternative = valid_brand_result(part, alternative, brand, mode)
                             if alternative is not None:
                                 result = alternative
                                 numeric_stats["brand_alternative_hypothesis"] += 1
@@ -649,12 +698,15 @@ def argos_translator():
     edges = {direction: make_edge(pkg) for direction, pkg in models.items()}
     translator = route_translator(edges)
 
-    def translate_with_brand(text, language, brand):
+    def translate_with_brand(text, language, brand, *, matching_mode=None):
         if language not in ROUTES:
             raise ValueError("unsupported_translation_language")
+        mode = brand_mode(text, brand) if matching_mode is None else matching_mode
         for direction in ROUTES[language]:
             try:
-                text = brand_guarded_edge(text, brand, edges[direction], numeric_stats)
+                edge = edges[direction]
+                text = brand_guarded_edge(text, brand, lambda value, term: edge(value, term, mode),
+                                          numeric_stats, mode)
             except ValueError as exc:
                 if str(exc) == "brand_segment_integrity":
                     numeric_stats["unresolved_brand:"+"-".join(direction)] += 1

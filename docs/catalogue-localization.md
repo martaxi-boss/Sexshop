@@ -176,3 +176,26 @@ remain open. No production modification.
 Run 49179578147 completed all 297 products and 1,188 product-language pairs in 5,501.54 s of inference. 120 pairs rejected: 105 brand-mismatch classifications, 12 text-integrity and 3 numeric-segment failures. 59 additional pairs require numeric reconstruction review; 1,009 pairs passed structural checks without such a flag. No semantic approval or production release. The remaining numeric failure repeats on PT→EN for the three affected target routes. Archive documentation confirmed CC-BY 4.0 provenance for PT→EN and EN→FR; the PT→ES and EN→DE package README audit did not establish licensing. Retain all release gates.
 
 The CTranslate2 documentation describes target_prefix as controlling the start of output, not arbitrary brand placement (https://opennmt.net/CTranslate2/decoding.html). Keep the same installed model versions. Check brand occurrences and original spelling in each model direction, including the pivot; prefer a genuine alternative hypothesis with valid numeric sequence and correct brand. Only restore an exact ordered marker round trip. If reconstruction from literal brand spans is needed, flag the pair for review and exclude it from automatic publication. No appended or guessed brands, no reduced numeric or text guard. The worker and pilot use the same protected field path. The default PR check now uses a bounded, deterministic brand-heavy diagnostic cohort plus non-brand controls, with baseline and protected runs on the same snapshot. It is not a replacement for full certification. The workflow retains an explicit full-scope dispatch option; do not repeat the expensive full run before resolving the targeted failure. No model or deployment changes.
+
+## Targeted brand matching audit — 14 Dec 2026
+
+Run 49206528355 compared the same 15-product snapshot (60 pairs): the
+unprotected baseline rejected nine pairs, the protected path rejected two
+(EN→FR and EN→DE). 52 pairs passed without reconstruction flags; six require
+review. The aggregate log does not identify which marker/fragment checks
+rejected the two remaining cases, so the exact real-data cause is not yet
+established. Inspection found a reproducible defect in the literal guard:
+casefolded substring counting treats an occurrence within an unrelated
+word as another brand (e.g. brand X in "X example"). Use Unicode word
+boundaries only when ALL original occurrences are complete terms. For an
+embedded occurrence in the original, preserve the previous conservative
+raw matching rule rather than drop a possible product identifier. Fix the
+mode from the original field for every pivot direction and keep the
+numeric, spelling, marker and review gates. Synthetic regressions verify
+false extra occurrences, missing brands, genuine extra terms, ambiguous
+embedded source occurrences and consistent pivot matching. The bounded
+brand-detail pilot compares the previous protected matching policy and the
+corrected policy on the same FR/DE cohort and records only fixed rejection
+stage/reason categories, never product text or identifiers. Do not claim
+these two actual failures are resolved until the comparison is complete.
+No deployment, model or licence change. The full-catalogue gate remains.

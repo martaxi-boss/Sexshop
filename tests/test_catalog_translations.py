@@ -282,5 +282,45 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertEqual(overlay["reviewRequired"],[["123","de"]])
         self.assertNotIn("de",overlay["entries"]["123"]["translations"])
 
+    def test_complete_brand_terms_are_not_arbitrary_substrings(self):
+        source = "X artigo."
+        target = "X example."
+        self.assertEqual(module.brand_mode(source,"X"),"term")
+        self.assertEqual(module.brand_count(target,"X","raw"),2)
+        self.assertEqual(module.brand_count(target,"X","term"),1)
+        self.assertIsNone(module.valid_brand_result(source,target,"X","raw"))
+        self.assertEqual(module.valid_brand_result(source,target,"X","term"),target)
+        self.assertTrue(module.safe_translation(source,target,"X",500))
+        self.assertFalse(module.safe_translation(source,target,"X",500,matching_mode="raw"))
+        self.assertFalse(module.safe_translation(source,"example.","X",500))
+        self.assertFalse(module.safe_translation(source,"X X example.","X",500))
+
+    def test_embedded_source_brand_is_not_silently_discarded(self):
+        source = "Marca MarcaPlus"
+        self.assertEqual(module.brand_mode(source,"Marca"),"raw")
+        self.assertFalse(module.safe_translation(source,"Marca Other","Marca",500))
+        self.assertEqual(module.brand_count(source,"Marca","raw"),2)
+        self.assertEqual(module.brand_count(source,"Marca","term"),1)
+
+    def test_complete_brand_matching_is_frozen_across_pivots(self):
+        stats = Counter()
+        source = "X artigo."
+        mode = module.brand_mode(source,"X")
+        english = module.brand_guarded_edge(source,"X",lambda text,brand:"X example.",stats,mode)
+        self.assertEqual(english,"X example.")
+        french = module.brand_guarded_edge(english,"X",lambda text,brand:"X texte.",stats,mode)
+        self.assertEqual(french,"X texte.")
+        self.assertEqual(stats["brand_guard_recovery_attempted"],0)
+        self.assertGreater(stats["brand_incidental_substring_distinguished"],0)
+
+    def test_brand_diagnostics_do_not_accept_invalid_brand(self):
+        stats = Counter()
+        self.assertIsNone(module.valid_brand_result("X artigo.","X example.","X","raw",
+                                                    stats=stats,stage="plain"))
+        self.assertEqual(stats["brand_validation:plain:raw_mismatch_with_equal_complete_terms"],1)
+        self.assertIsNone(module.valid_brand_result("X artigo.","example.","X","term",
+                                                    stats=stats,stage="plain"))
+        self.assertEqual(stats["brand_validation:plain:missing_occurrence"],1)
+
 if __name__=="__main__":
     unittest.main()

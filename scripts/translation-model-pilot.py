@@ -82,7 +82,7 @@ def sample_catalog(path, scope="sample"):
     if (data.get("merchantId") != "vivelavita" or data.get("feedId") != "pt-top2000"
             or data.get("stale") or not 1 <= len(data.get("products", [])) <= 300):
         raise ValueError("catalog_identity")
-    if scope not in ("sample", "full", "brand"):
+    if scope not in ("sample", "full", "brand", "brand-detail"):
         raise ValueError("invalid_evaluation_scope")
     categories = {}
     ids = set()
@@ -100,7 +100,7 @@ def sample_catalog(path, scope="sample"):
             categories[category] = p
     if not 1 <= len(categories) <= 9:
         raise ValueError("catalog_category_count")
-    if scope == "brand":
+    if scope in ("brand", "brand-detail"):
         # Bounded deterministic diagnostic cohort. Prefer varied literal
         # brands, repeated occurrences, multiword/punctuated terms and
         # longer descriptions. This is not a full-catalogue certification.
@@ -135,7 +135,7 @@ def sample_catalog(path, scope="sample"):
     return {"version":1,"merchantId":"vivelavita","feedId":"pt-top2000","products":samples,"stale":False}
 
 
-def test_models(catalog, scope="sample", *, baseline=False):
+def test_models(catalog, scope="sample", *, baseline=False, legacy_matching=False):
     from argostranslate import settings
     if settings.model_provider.name != "OPENNMT" or settings.device != "cpu":
         raise ValueError("offline_engine_configuration")
@@ -150,23 +150,46 @@ def test_models(catalog, scope="sample", *, baseline=False):
     rejection_reasons = collections.Counter()
     review_required = collections.Counter()
     begin = time.monotonic()
+    languages = ("fr", "de") if scope == "brand-detail" else builder.LANGUAGES
     for index, product in enumerate(catalog["products"], 1):
-        for language in builder.LANGUAGES:
+        for language in languages:
             totals[language] += 1
             before = builder.recovery_review_count(translate.numeric_recovery_stats)
             try:
-                pair={key: (" ".join(translate(product[key],language).split()) if baseline
-                           else builder.translate_catalog_field(translate,product,key,language))
-                      for key in ("name","description")}
-                if not builder.valid_pair(product,pair):
+                pair = {}
+                for key in ("name","description"):
+                    before_field = translate.numeric_recovery_stats.copy()
+                    try:
+                        if baseline:
+                            value = translate(product[key],language)
+                        elif legacy_matching:
+                            value = translate.translate_with_brand(product[key],language,product["brand"],matching_mode="raw")
+                        else:
+                            value = builder.translate_catalog_field(translate,product,key,language)
+                        pair[key] = " ".join(value.split())
+                    except Exception:
+                        # Aggregate the exact failing stage and field only.
+                        # No IDs, hashes of IDs, supplier text or brand names.
+                        if scope == "brand-detail":
+                            delta = translate.numeric_recovery_stats - before_field
+                            source_mode = builder.brand_mode(product[key],product["brand"])
+                            for metric,count in delta.items():
+                                if metric.startswith(("brand_validation:", "brand_marker_exception:",
+                                                      "brand_fragment_exception:", "brand_fragment_span_limit",
+                                                      "unresolved_brand:")):
+                                    rejection_reasons[language+":"+key+":"+source_mode+":"+metric] += count
+                        raise
+                matching_mode = "raw" if baseline or legacy_matching else None
+                if not builder.valid_pair(product,pair,matching_mode=matching_mode):
                     rejected[language] += 1
                     reasons = set()
                     for key in ("name", "description"):
                         source, result = product[key], pair[key]
                         if builder.numbers(source) != builder.numbers(result):
                             reasons.add("number_mismatch")
-                        if (builder.brand_count(source,product["brand"])
-                                and builder.brand_count(source,product["brand"]) != builder.brand_count(result,product["brand"])):
+                        mode = matching_mode or builder.brand_mode(source,product["brand"])
+                        if (builder.brand_count(source,product["brand"],mode)
+                                and builder.brand_count(source,product["brand"],mode) != builder.brand_count(result,product["brand"],mode)):
                             reasons.add("brand_mismatch")
                     if pair["description"].strip().casefold() == product["description"].strip().casefold():
                         reasons.add("untranslated_description")
@@ -187,7 +210,7 @@ def test_models(catalog, scope="sample", *, baseline=False):
                               "total_products":len(catalog["products"]),
                               "rejected_pairs_so_far":sum(rejected.values()),
                               "review_required_pairs_so_far":sum(review_required.values())}),flush=True)
-    print(json.dumps({"scope":scope,"evaluation":"baseline" if baseline else "protected",
+    print(json.dumps({"scope":scope,"evaluation":"baseline" if baseline else ("legacy_matching" if legacy_matching else "protected"),
         "sample_products":len(catalog["products"]),
         "attempts":dict(totals),"rejected":dict(rejected),
         "rejection_reasons":dict(rejection_reasons),
@@ -200,7 +223,7 @@ def test_models(catalog, scope="sample", *, baseline=False):
         "anchored_recovery_requires_review": bool(
             builder.recovery_review_count(translate.numeric_recovery_stats)),
         "production_authorized":False}),flush=True)
-    if baseline:
+    if baseline or legacy_matching:
         return sum(rejected.values())
     if rejected:
         raise ValueError(scope+"_integrity_rejected")
@@ -211,7 +234,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--models",required=True,type=Path)
     parser.add_argument("--catalog",required=True,type=Path)
-    parser.add_argument("--scope",choices=("sample","full","brand"),default="sample")
+    parser.add_argument("--scope",choices=("sample","full","brand","brand-detail"),default="sample")
     args=parser.parse_args()
     try:
         # The entire script runs in the isolated network namespace.
@@ -220,6 +243,11 @@ def main():
         if args.scope == "brand":
             # Same snapshot and model archives, old path versus new path.
             test_models(catalog,args.scope,baseline=True)
+        if args.scope == "brand-detail":
+            # Reproduce the two unresolved pivot directions using the previous
+            # matching policy, then compare the corrected policy on exactly
+            # the same records. The remaining targets are not recertified here.
+            test_models(catalog,args.scope,legacy_matching=True)
         test_models(catalog,args.scope)
     except Exception as exc:
         # Do not log model output or product text.
