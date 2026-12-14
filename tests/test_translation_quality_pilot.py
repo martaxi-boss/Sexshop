@@ -8,6 +8,32 @@ spec.loader.exec_module(q)
 
 
 class QualityPilotTests(unittest.TestCase):
+    def test_decoder_diagnostics_keep_existing_rejection_rules(self):
+        class Tokenizer:
+            eos_token="</s>"
+            unk_token="<unk>"
+            def convert_tokens_to_ids(self,tokens):
+                return tokens
+            def decode(self,ids,skip_special_tokens=True):
+                return " ".join(ids)
+        stats=q.Counter()
+        result=q.decode_hypotheses([
+            ["__fr__","Bonjour","</s>"],["__de__","Hallo","</s>"],
+            ["__fr__","Bonjour","!"],["__fr__","<unk>","</s>"],["__fr__"]
+        ],Tokenizer(),"__fr__",stats)
+        self.assertEqual(result,["Bonjour"])
+        for reason in ("decoded","wrong_prefix","missing_eos","unknown_output_token","too_short"):
+            self.assertEqual(stats["decoder:"+reason],1)
+
+    def test_integrity_diagnostics_distinguish_model_and_content_failures(self):
+        stats=q.Counter()
+        self.assertIsNone(q.exact_candidate("Marca 20 cm.",["Other 20 cm.","Marca 99 cm."],
+                                             "Marca",stats=stats))
+        self.assertEqual(stats["brand_validation:direct:missing_occurrence"],1)
+        self.assertEqual(stats["brand_validation:direct:numeric_sequence"],1)
+        self.assertIsNone(q.exact_candidate("Marca 20 cm.",[],"Marca",stats=stats))
+        self.assertEqual(stats["direct:no_decoded_hypotheses"],1)
+
     def test_direct_context_prefers_integrity_valid_hypothesis(self):
         text="Artigo Marca, medida 20 cm."
         result,methods=q.context_candidate(text,"Marca",str.split,lambda s:[

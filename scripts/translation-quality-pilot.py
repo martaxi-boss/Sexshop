@@ -53,7 +53,7 @@ def read_private(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def download(directory):
+def download(directory, *, direct_only=False):
     from huggingface_hub import snapshot_download
     choices = ((DIRECT, "direct-source", ["README.md", "config.json",
                 "generation_config.json", "pytorch_model.bin", "sentencepiece.bpe.model",
@@ -61,6 +61,10 @@ def download(directory):
                (SIMILARITY, "similarity", ["README.md", "config.json",
                 "model.safetensors", "sentencepiece.bpe.model", "special_tokens_map.json",
                 "tokenizer_config.json", "tokenizer.json", "unigram.json"]))
+    if direct_only:
+        choices = choices[:1]
+    expected = {"direct-source": ("d907ea45e4e4b9db163382a6674f6218b3c59566fe06d77f4055c208b4e87ed1", 1935796948),
+                "similarity": ("eaa086f0ffee582aeb45b36e34cdd1fe2d6de2bef61f8a559a1bbc9bd955917b", 470641600)}
     for (model, revision, licence), folder, files in choices:
         path = directory / folder
         snapshot_download(repo_id=model, revision=revision, local_dir=path,
@@ -75,6 +79,8 @@ def download(directory):
         weights = path / ("pytorch_model.bin" if folder == "direct-source" else "model.safetensors")
         with weights.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if (digest, weights.stat().st_size) != expected[folder]:
+            raise ValueError("quality_model_weight_mismatch")
         print(json.dumps({"quality_model": model, "revision": revision, "declared_license": licence,
                           "weights_sha256_observed": digest, "weights_bytes":weights.stat().st_size,
                           "production_authorized":False}), flush=True)
@@ -159,56 +165,92 @@ def full_context_segments(text, brand, encode, max_tokens=MAX_INPUT):
     return parts
 
 
-def exact_candidate(source, candidates, brand):
+def exact_candidate(source, candidates, brand, *, stats=None, stage="direct"):
+    """Diagnose the existing guards; never accept a result on weaker rules."""
+    stats = Counter() if stats is None else stats
+    if not candidates:
+        stats[stage+":no_decoded_hypotheses"] += 1
     for candidate in candidates:
-        if (not isinstance(candidate, str) or not candidate.strip()
-                or "[[" in candidate or "]]" in candidate
+        if not isinstance(candidate, str) or not candidate.strip():
+            stats[stage+":empty_or_failed_marker_restore"] += 1
+            continue
+        if ("[[" in candidate or "]]" in candidate
                 or builder.NUMBER_MARKER.search(candidate)
                 or builder.BRAND_MARKER_RESIDUE.search(candidate)):
+            stats[stage+":marker_residue"] += 1
             continue
-        result = builder.valid_brand_result(source, candidate, brand)
+        result = builder.valid_brand_result(source,candidate,brand,stats=stats,stage=stage)
         if result is not None and builder.safe_translation(source,result,brand,12000):
+            stats[stage+":accepted"] += 1
             return " ".join(result.split())
+        if result is not None:
+            stats[stage+":field_integrity"] += 1
     return None
 
 
-def context_candidate(source, brand, encode, infer):
+def context_candidate(source, brand, encode, infer, *, stats=None):
     """Try model hypotheses on intact context; no fragment reconstruction."""
+    stats = Counter() if stats is None else stats
     parts, methods = [], Counter()
     for segment in full_context_segments(source,brand,encode):
-        result = exact_candidate(segment,infer(segment),brand)
+        result = exact_candidate(segment,infer(segment),brand,stats=stats,stage="plain")
         if result is not None:
             methods["direct"] += 1
         else:
-            # One context-preserving brand placeholder retry. An exact
-            # roundtrip is required. Never paste a brand into a guessed slot.
             if builder.brand_count(segment,brand):
                 try:
                     masked, protected = builder.mask_brand(segment,brand)
                     if len(encode(masked)) <= MAX_INPUT:
                         restored = [builder.restore_brand(c,protected) for c in infer(masked)]
-                        result = exact_candidate(segment,restored,brand)
+                        result = exact_candidate(segment,restored,brand,stats=stats,stage="brand_marker")
                         if result is not None:
                             methods["exact_brand_marker"] += 1
+                    else:
+                        stats["brand_marker:token_limit"] += 1
                 except ValueError:
-                    pass
+                    stats["brand_marker:source_invalid"] += 1
             if result is None and builder.NUMBER_LITERAL.search(segment):
                 try:
                     masked, protected = builder.mask_numeric_literals(segment)
                     if len(encode(masked)) <= MAX_INPUT:
                         restored = [builder.restore_numeric_literals(c,protected) for c in infer(masked)]
-                        result = exact_candidate(segment,restored,brand)
+                        result = exact_candidate(segment,restored,brand,stats=stats,stage="numeric_marker")
                         if result is not None:
                             methods["exact_numeric_marker"] += 1
+                    else:
+                        stats["numeric_marker:token_limit"] += 1
                 except ValueError:
-                    pass
+                    stats["numeric_marker:source_invalid"] += 1
         if result is None:
             raise ValueError("quality_direct_integrity")
         parts.append(result)
-    final = exact_candidate(" ".join(source.split()),[" ".join(parts)],brand)
+    final = exact_candidate(" ".join(source.split()),[" ".join(parts)],brand,
+                            stats=stats,stage="reassembly")
     if final is None:
         raise ValueError("quality_direct_integrity")
     return final, methods
+
+
+def decode_hypotheses(hypotheses, tokenizer, prefix, stats):
+    """Keep the original prefix, EOS, length and unknown-token gates."""
+    candidates = []
+    for tokens in hypotheses:
+        stats["decoder:hypotheses"] += 1
+        if len(tokens) < 3:
+            stats["decoder:too_short"] += 1
+        elif tokens[0] != prefix:
+            stats["decoder:wrong_prefix"] += 1
+        elif tokens[-1] != tokenizer.eos_token:
+            stats["decoder:missing_eos"] += 1
+        elif tokenizer.unk_token in tokens:
+            stats["decoder:unknown_output_token"] += 1
+        elif len(tokens) >= MAX_OUTPUT:
+            stats["decoder:output_limit"] += 1
+        else:
+            candidates.append(tokenizer.decode(
+                tokenizer.convert_tokens_to_ids(tokens[1:-1]),skip_special_tokens=True))
+            stats["decoder:decoded"] += 1
+    return candidates
 
 
 class Direct:
@@ -221,26 +263,114 @@ class Direct:
         self.model = ctranslate2.Translator(str(directory / "direct-int8"),
                                           device="cpu", compute_type="int8",
                                           inter_threads=1, intra_threads=2)
+        self.stats = Counter()
 
     def encode(self, text):
         return self.tokenizer.convert_ids_to_tokens(self.tokenizer.encode(text))
 
     def infer(self, text, language):
         source = self.encode(text)
-        if not source or len(source) > MAX_INPUT or self.tokenizer.unk_token in source:
+        self.stats["decoder:calls"] += 1
+        if not source:
+            self.stats["decoder:empty_input"] += 1
+            return []
+        if len(source) > MAX_INPUT:
+            self.stats["decoder:input_limit"] += 1
+            return []
+        if self.tokenizer.unk_token in source:
+            self.stats["decoder:unknown_input_token"] += 1
             return []
         prefix = self.tokenizer.lang_code_to_token[language]
         result = self.model.translate_batch([source], target_prefix=[[prefix]],
                     beam_size=4, num_hypotheses=4, max_input_length=MAX_INPUT,
                     max_decoding_length=MAX_OUTPUT, return_end_token=True, disable_unk=True)[0]
-        candidates = []
-        for tokens in result.hypotheses:
-            if (len(tokens) < 3 or tokens[0] != prefix or tokens[-1] != self.tokenizer.eos_token
-                    or self.tokenizer.unk_token in tokens or len(tokens) >= MAX_OUTPUT):
-                continue
-            candidates.append(self.tokenizer.decode(
-                self.tokenizer.convert_tokens_to_ids(tokens[1:-1]),skip_special_tokens=True))
-        return candidates
+        return decode_hypotheses(result.hypotheses,self.tokenizer,prefix,self.stats)
+
+
+def direct_smoke(direct):
+    """Cheap neutral controls before any long real-catalogue comparison.
+
+    Only the basic language/decoder control gates the diagnosis. A failure
+    to preserve a brand/number in a protected control is useful evidence,
+    not a reason to hide the catalogue failure categories.
+    """
+    basic_ok = True
+    reports = {}
+    controls = (("basic","Bom dia.",""),
+                ("numeric","A caixa tem 20 cm.",""),
+                ("brand","O produto LEGO tem 20 cm.","LEGO"))
+    for language in LANGUAGES:
+        for label,source,brand in controls:
+            stats = Counter()
+            before = direct.stats.copy()
+            candidates = direct.infer(source,language)
+            value = exact_candidate(source,candidates,brand,stats=stats)
+            # Known neutral greeting: require at least one correct simple
+            # target-language greeting, not an identical Portuguese output.
+            if label == "basic":
+                expected = r"\bbonjour\b" if language == "fr" else r"\bguten\s+(?:morgen|tag)\b"
+                ok = any(re.search(expected,c,re.I) for c in candidates)
+                basic_ok &= ok
+            else:
+                ok = value is not None
+            reports[language+":"+label] = {"pass":bool(ok),
+                "diagnostics":dict(stats+(direct.stats-before))}
+    print(json.dumps({"quality_direct_smoke":reports,"basic_runtime_ok":bool(basic_ok),
+                      "production_authorized":False}),flush=True)
+    if not basic_ok:
+        raise ValueError("quality_direct_smoke_failed")
+
+
+def diagnose(directory):
+    """Bounded real-data diagnosis without rerunning the old Argos cohort.
+
+    Evaluate both fields independently on the same deterministic selection
+    rule. The historical review-pair IDs/text were deliberately not retained.
+    This does NOT claim to reproduce exactly those 12 historical pairs.
+    """
+    direct = Direct(directory)
+    direct_smoke(direct)
+    catalog = pilot.sample_catalog(directory/"catalog.json","brand-detail")
+    fingerprint = hashlib.sha256(json.dumps(
+        catalog["products"],ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    totals, failure_details, reasons = Counter(), Counter(), Counter()
+    started = time.monotonic()
+    for index,product in enumerate(catalog["products"],1):
+        for language in LANGUAGES:
+            totals["attempted_pairs"] += 1
+            pair = {}
+            for field in FIELDS:
+                stats = Counter()
+                before = direct.stats.copy()
+                try:
+                    pair[field], _ = context_candidate(product[field],product["brand"],direct.encode,
+                        lambda text:direct.infer(text,language),stats=stats)
+                    totals[language+":"+field+":structural_candidate"] += 1
+                except Exception as exc:
+                    code = str(exc) if isinstance(exc,ValueError) and str(exc) in {
+                        "quality_direct_integrity","quality_sentence_too_long","quality_context_split",
+                        "quality_source_invalid","ambiguous_brand_span"} else type(exc).__name__
+                    reasons[language+":"+field+":"+code] += 1
+                    totals[language+":"+field+":rejected"] += 1
+                    for reason,count in (stats+(direct.stats-before)).items():
+                        failure_details[language+":"+field+":"+reason] += count
+            if builder.valid_pair(product,pair):
+                totals["structural_pairs"] += 1
+            else:
+                totals["unresolved_pairs"] += 1
+                if len(pair)==len(FIELDS):
+                    reasons[language+":pair:final_integrity"] += 1
+        if index % 5 == 0:
+            print(json.dumps({"quality_diagnostic_progress":index,
+                              "products":len(catalog["products"])}),flush=True)
+    print(json.dumps({"quality_direct_diagnosis":dict(totals),"snapshot_sha256":fingerprint,
+                      "rejection_reasons":dict(reasons),"failed_field_diagnostics":dict(failure_details),
+                      "decoder_totals":dict(direct.stats),"semantic_review":"not_performed",
+                      "production_authorized":False,"seconds":round(time.monotonic()-started,2),
+                      "peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}),flush=True)
+    if totals["unresolved_pairs"]:
+        raise ValueError("quality_direct_diagnosis_unresolved")
+    print("QUALITY_DIRECT_STRUCTURAL_DIAGNOSIS=PASS; not semantic approval",flush=True)
 
 
 class Similarity:
@@ -284,7 +414,9 @@ def compare(directory, review_output=None):
     rows = read_private(directory / "pending.json")
     if not isinstance(rows,list) or len(rows) > 30:
         raise ValueError("quality_pending_limit")
-    direct, similarity = Direct(directory), Similarity(directory)
+    direct = Direct(directory)
+    direct_smoke(direct)
+    similarity = Similarity(directory)
     totals, methods, reasons, scores = Counter(), Counter(), Counter(), []
     report = []
     begin = time.monotonic()
@@ -345,7 +477,7 @@ def compare(directory, review_output=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage",choices=("download","convert","collect","compare"))
+    parser.add_argument("stage",choices=("download","download-direct","convert","smoke","diagnose","collect","compare"))
     parser.add_argument("--directory",type=Path,required=True)
     parser.add_argument("--review-output",type=Path)
     args = parser.parse_args()
@@ -361,8 +493,12 @@ def main():
             raise ValueError("quality_review_output_not_private")
         if args.stage=="compare":
             compare(args.directory,args.review_output)
+        elif args.stage=="download-direct":
+            download(args.directory,direct_only=True)
+        elif args.stage=="smoke":
+            direct_smoke(Direct(args.directory))
         else:
-            {"download":download,"convert":convert,"collect":collect}[args.stage](args.directory)
+            {"download":download,"convert":convert,"collect":collect,"diagnose":diagnose}[args.stage](args.directory)
     except Exception as exc:
         # No catalogue text, model output or stack traces in public logs.
         code = str(exc) if isinstance(exc,ValueError) and re.fullmatch(r"quality_[a-z0-9_]+",str(exc)) else type(exc).__name__

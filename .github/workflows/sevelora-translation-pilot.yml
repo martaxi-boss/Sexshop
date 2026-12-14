@@ -8,8 +8,8 @@ on:
       scope:
         description: Isolated evaluation scope
         type: choice
-        options: [quality, brand-detail, brand, sample, full]
-        default: quality
+        options: [direct-diagnose, quality, brand-detail, brand, sample, full]
+        default: direct-diagnose
 permissions:
   contents: read
 concurrency:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
-      EVALUATION_SCOPE: ${{ inputs.scope || 'quality' }}
+      EVALUATION_SCOPE: ${{ inputs.scope || 'direct-diagnose' }}
       HF_HUB_DISABLE_TELEMETRY: '1'
       HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
       TOKENIZERS_PARALLELISM: 'false'
@@ -43,6 +43,7 @@ jobs:
           python -m venv "$dir/venv"
           "$dir/venv/bin/python" -m pip install --disable-pip-version-check --no-input 'argostranslate==1.11.0'
           curl -fsS --proto '=https' --max-time 60 --max-filesize 8388608 'https://sevelora.eu/api/catalogo?lang=pt-PT' -o "$dir/catalog.json"
+          if test "$EVALUATION_SCOPE" != direct-diagnose; then
           python - <<'PY'
           import json,os,subprocess
           from pathlib import Path
@@ -55,21 +56,36 @@ jobs:
                               '--max-time','180','--max-filesize','209715200',m['url'],
                               '-o',str(target/name)],check=True)
           PY
+          fi
       - name: Download pinned direct translation and independent similarity models
-        if: env.EVALUATION_SCOPE == 'quality'
+        if: env.EVALUATION_SCOPE == 'quality' || env.EVALUATION_SCOPE == 'direct-diagnose'
         run: |
           set -euo pipefail
           umask 077
           dir="$RUNNER_TEMP/translation-pilot"
           "$dir/venv/bin/python" -m pip install --disable-pip-version-check --no-input 'transformers==4.56.2'
-          "$dir/venv/bin/python" scripts/translation-quality-pilot.py download --directory "$dir"
+          stage=download
+          if test "$EVALUATION_SCOPE" = direct-diagnose; then stage=download-direct; fi
+          "$dir/venv/bin/python" scripts/translation-quality-pilot.py "$stage" --directory "$dir"
+      - name: Isolate direct decoder and integrity rejection reasons
+        if: env.EVALUATION_SCOPE == 'direct-diagnose'
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/translation-pilot"
+          for stage in convert diagnose; do
+            sudo -n unshare --net --setuid "$(id -u)" --setgid "$(id -g)" -- env \
+              XDG_DATA_HOME="$dir/data" XDG_CACHE_HOME="$dir/cache" XDG_CONFIG_HOME="$dir/config" \
+              HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 OMP_NUM_THREADS=2 \
+              "$dir/venv/bin/python" scripts/translation-quality-pilot.py "$stage" --directory "$dir"
+          done
       - name: Compare only flagged pairs on one snapshot without network
         if: env.EVALUATION_SCOPE == 'quality'
         run: |
           set -euo pipefail
           umask 077
           dir="$RUNNER_TEMP/translation-pilot"
-          for stage in collect convert compare; do
+          for stage in convert smoke collect compare; do
             sudo -n unshare --net --setuid "$(id -u)" --setgid "$(id -g)" -- env \
               XDG_DATA_HOME="$dir/data" XDG_CACHE_HOME="$dir/cache" XDG_CONFIG_HOME="$dir/config" \
               ARGOS_PACKAGES_DIR="$dir/packages" ARGOS_MODEL_PROVIDER=OPENNMT ARGOS_DEVICE_TYPE=cpu \
@@ -78,7 +94,7 @@ jobs:
               "$dir/venv/bin/python" scripts/translation-quality-pilot.py "$stage" --directory "$dir"
           done
       - name: Run actual translation with no network or supplier credentials
-        if: env.EVALUATION_SCOPE != 'quality'
+        if: env.EVALUATION_SCOPE != 'quality' && env.EVALUATION_SCOPE != 'direct-diagnose'
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/translation-pilot"
