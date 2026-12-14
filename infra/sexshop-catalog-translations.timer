@@ -1,6 +1,6 @@
-# Candidate: retry incomplete batches independently of supplier refresh.
+# Candidate: retry incomplete private batches; no installation by this PR.
 [Unit]
-Description=Retry pending Sevelora translations
+Description=Retry pending Sevelora MADLAD candidates
 
 [Timer]
 OnBootSec=5min

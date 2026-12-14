@@ -1,12 +1,9 @@
-name: Sevelora - piloto isolado de traducao local
+name: Sevelora - diagnostico historico manual (nao publicavel)
 on:
-  pull_request:
-    branches: [main]
-    paths: ['scripts/build-catalog-translations.py', 'scripts/refresh-catalog-translations.py', 'scripts/translation-model-pilot.py', 'scripts/translation-pilot-models.json', 'scripts/translation-quality-pilot.py', 'tests/test_translation_quality_pilot.py', '.github/workflows/sevelora-translation-pilot.yml']
   workflow_dispatch:
     inputs:
       scope:
-        description: Isolated evaluation scope
+        description: Explicit historical comparison only; current candidate is MADLAD
         type: choice
         options: [direct-diagnose, quality, brand-detail, brand, sample, full]
         default: direct-diagnose

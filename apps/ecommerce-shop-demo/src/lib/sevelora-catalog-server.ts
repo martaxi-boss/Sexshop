@@ -35,7 +35,7 @@ export const getLocalizedCatalog=cache(async function(language:Language):Promise
   const bytes=await readFile(/* turbopackIgnore: true */ path);
   if(bytes.length>maxOverlayBytes)return catalog;
   const overlay:unknown=JSON.parse(bytes.toString("utf8"));
-  if(!record(overlay)||overlay.schema!==1||overlay.sourceLanguage!=="pt-PT"||!record(overlay.entries))return catalog;
+  if(!record(overlay)||overlay.schema!==1||overlay.sourceLanguage!=="pt-PT"||overlay.mode!=="madlad-approved-v1"||overlay.production_authorized!==true||!record(overlay.entries))return catalog;
   const entries=overlay.entries;
   return {...catalog,products:catalog.products.map(p=>{
    const row=Object.hasOwn(entries,p.id)?entries[p.id]:null;

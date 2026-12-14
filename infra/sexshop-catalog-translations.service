@@ -1,7 +1,9 @@
-# Candidate: install only after resource, license and semantic release gates.
+# CANDIDATE ONLY. No installation/enablement until semantic, full-catalogue
+# and VPS capacity approval. This unit stages candidates; it cannot publish.
 [Unit]
-Description=Sevelora local incremental catalogue translations
-ConditionPathExists=/srv/projects/Sexshop/infra/translation-engine.env
+Description=Sevelora offline incremental MADLAD candidate cache
+ConditionPathExists=/srv/projects/Sexshop/infra/madlad-capacity-approved
+ConditionPathExists=/srv/projects/Sexshop/translation-runtime/model/model.bin
 ConditionPathExists=/srv/projects/Sexshop/data/vivelavita-catalog.json
 
 [Service]
@@ -9,16 +11,13 @@ Type=oneshot
 User=ubuntu
 Group=ubuntu
 WorkingDirectory=/srv/projects/Sexshop
-EnvironmentFile=/srv/projects/Sexshop/infra/translation-engine.env
-Environment=ARGOS_MODEL_PROVIDER=OPENNMT
-Environment=ARGOS_DEVICE_TYPE=cpu
-Environment=ARGOS_CHUNK_TYPE=NONE
-Environment=ARGOS_INTER_THREADS=1
-Environment=ARGOS_INTRA_THREADS=1
-Environment=ARGOS_DEBUG=0
 Environment=PYTHONDONTWRITEBYTECODE=1
-Environment=OMP_NUM_THREADS=1
-ExecStart=/srv/projects/Sexshop/translation-runtime/venv/bin/python /srv/projects/Sexshop/scripts/refresh-catalog-translations.py --catalog /srv/projects/Sexshop/data/vivelavita-catalog.json --engine-id ${SEVELORA_TRANSLATION_ENGINE} --max-attempts 24 --budget-seconds 240
+Environment=PYTHONUNBUFFERED=1
+Environment=HF_HUB_OFFLINE=1
+Environment=HF_HUB_DISABLE_TELEMETRY=1
+Environment=OMP_NUM_THREADS=2
+Environment=OPENBLAS_NUM_THREADS=1
+ExecStart=/srv/projects/Sexshop/translation-runtime/venv/bin/python /srv/projects/Sexshop/scripts/madlad-cache.py prepare --catalog /srv/projects/Sexshop/data/vivelavita-catalog.json --model-directory /srv/projects/Sexshop/translation-runtime --max-attempts 8 --budget-seconds 1200
 NoNewPrivileges=true
 PrivateNetwork=true
 PrivateTmp=true
@@ -27,7 +26,8 @@ ProtectHome=true
 ReadWritePaths=/srv/projects/Sexshop/data
 UMask=0077
 Nice=15
-CPUQuota=50%
-MemoryHigh=1400M
-MemoryMax=1700M
-TimeoutStartSec=10min
+CPUQuota=200%
+# Proposed isolated test caps, not certified on the VPS.
+MemoryHigh=4G
+MemoryMax=5G
+TimeoutStartSec=45min
