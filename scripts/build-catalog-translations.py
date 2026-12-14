@@ -257,6 +257,23 @@ def brand_spans(source, brand, mode="raw"):
     return matches
 
 
+def brand_occurrences_preserved(source, candidate, brand, mode="raw"):
+    """Keep the original literal count AND never lose a complete source term.
+
+    Raw matching remains conservative for embedded product identifiers.
+    A raw count alone can falsely approve a standalone brand X that has
+    vanished into a word such as 'example'. Do not switch to term-only
+    matching globally: the prior real-data comparison rejected that policy.
+    """
+    count = brand_count(source, brand, mode)
+    if not count:
+        return True
+    if brand_count(candidate, brand, mode) != count:
+        return False
+    return (mode != "raw" or
+            brand_count(candidate, brand, "term") >= brand_count(source, brand, "term"))
+
+
 def preserve_brand_spelling(source, candidate, brand, mode="raw"):
     """Match literal occurrences, never invent a missing brand or append one."""
     if not isinstance(candidate, str) or not candidate.strip():
@@ -264,7 +281,7 @@ def preserve_brand_spelling(source, candidate, brand, mode="raw"):
     count = brand_count(source, brand, mode)
     if not count:
         return candidate
-    if brand_count(candidate, brand, mode) != count:
+    if not brand_occurrences_preserved(source, candidate, brand, mode):
         return None
     try:
         originals = brand_spans(source, brand, mode)
@@ -319,6 +336,8 @@ def valid_brand_result(source, candidate, brand, mode="raw", *, stats=None, stag
         if (mode == "raw" and brand_count(source, brand, "term") > 0
                 and brand_count(source, brand, "term") == brand_count(candidate, brand, "term")):
             reason = "raw_mismatch_with_equal_complete_terms"
+    elif not brand_occurrences_preserved(source, candidate, brand, mode):
+        reason = "complete_brand_term_lost"
     result = preserve_brand_spelling(source, candidate, brand, mode) if reason is None else None
     if reason is None and result is None:
         reason = "ambiguous_span"
@@ -436,7 +455,7 @@ def safe_translation(source, translated, brand, limit, *, matching_mode=None):
     if numbers(source) != numbers(translated):
         return False
     mode = "raw" if matching_mode is None else matching_mode
-    if brand_count(source, brand, mode) and brand_count(source, brand, mode) != brand_count(translated, brand, mode):
+    if not brand_occurrences_preserved(source, translated, brand, mode):
         return False
     return True
 
@@ -451,8 +470,8 @@ def build_overlay(catalog, previous, engine, translate, *, incremental=False,
                   max_attempts=1200, can_continue=lambda: True):
     """Strict certification by default; bounded, fair per-language refresh opt-in.
 
-    An incremental run never publishes a failed pair or an unreviewed
-    literal-anchored recovery. Retain every valid, current translation;
+    Neither strict nor incremental mode publishes a failed pair or an
+    unreviewed anchored recovery. Retain every valid, current translation;
     discard removed IDs and stale source hashes even on partial success.
     """
     if (catalog.get("version") != 1 or catalog.get("merchantId") != "vivelavita"
@@ -533,7 +552,7 @@ def build_overlay(catalog, previous, engine, translate, *, incremental=False,
             pair = {k: translate_catalog_field(translate, p, k, language) for k in ("name", "description")}
             if not valid_pair(p, pair):
                 raise ValueError("translation_integrity")
-            if incremental and recovery_review_count(stats) > before:
+            if recovery_review_count(stats) > before:
                 review_keys.add(key)
                 raise ValueError("translation_review_required")
             entries[product_id]["translations"][language] = pair

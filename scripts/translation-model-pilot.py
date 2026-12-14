@@ -186,8 +186,7 @@ def test_models(catalog, scope="sample", *, baseline=False):
                         if builder.numbers(source) != builder.numbers(result):
                             reasons.add("number_mismatch")
                         mode = matching_mode or builder.brand_mode(source,product["brand"])
-                        if (builder.brand_count(source,product["brand"],mode)
-                                and builder.brand_count(source,product["brand"],mode) != builder.brand_count(result,product["brand"],mode)):
+                        if not builder.brand_occurrences_preserved(source,result,product["brand"],mode):
                             reasons.add("brand_mismatch")
                     if pair["description"].strip().casefold() == product["description"].strip().casefold():
                         reasons.add("untranslated_description")

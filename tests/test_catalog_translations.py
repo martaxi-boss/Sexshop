@@ -282,6 +282,14 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertEqual(overlay["reviewRequired"],[["123","de"]])
         self.assertNotIn("de",overlay["entries"]["123"]["translations"])
 
+    def test_strict_builder_refuses_unreviewed_recovery(self):
+        def model(text, language):
+            model.numeric_recovery_stats["brand_segmented_recovery_review_required"] += 1
+            return self.translate(text, language)
+        model.numeric_recovery_stats = Counter()
+        with self.assertRaisesRegex(ValueError, "translation_coverage_failed"):
+            module.build_overlay(self.catalog, {}, "engine-v3", model)
+
     def test_complete_brand_terms_are_not_arbitrary_substrings(self):
         source = "X artigo."
         target = "X example."
@@ -294,6 +302,12 @@ class TranslationOverlayTests(unittest.TestCase):
         self.assertTrue(module.safe_translation(source,target,"X",500,matching_mode="term"))
         self.assertFalse(module.safe_translation(source,"example.","X",500))
         self.assertFalse(module.safe_translation(source,"X X example.","X",500))
+        self.assertIsNone(module.preserve_brand_spelling(source,"example.","X"))
+        self.assertIsNone(module.valid_brand_result(source,"example.","X"))
+        self.assertTrue(module.safe_translation("X peça.","Part X.","X",500))
+        self.assertFalse(module.safe_translation("X X peça.","X example.","X",500))
+        self.assertTrue(module.safe_translation("Marca MarcaPlus","Marca MarcaPlus item","Marca",500))
+        self.assertFalse(module.safe_translation("Marca MarcaPlus","MarcaPlus MarcaPro","Marca",500))
 
     def test_embedded_source_brand_is_not_silently_discarded(self):
         source = "Marca MarcaPlus"

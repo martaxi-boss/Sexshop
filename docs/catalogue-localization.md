@@ -226,3 +226,7 @@ duplicate baseline inference, model change, licence approval or deployment.
 A green structural test is not semantic approval. Full catalogue, remaining
 text/numeric errors, model licensing and the universal Core consumer
 integration remain gates before release.
+
+## Final literal-guard regression — 14 Dec 2026
+
+Run 49226151651 passed all 30 FR/DE structural pairs, including both repeated-brand recoveries; seven pairs still require review. The companion CI 49226151725 failed one genuine regression: a standalone X could disappear into an unrelated word containing x with the same raw count. Keep the successful raw recovery path, but require that the count of complete brand terms cannot decrease. Apply the same guard to hypotheses, spelling preservation and final pair validation. Unlike the failed term-only experiment, the raw count is still required. Also reject review-required recoveries in the strict CLI as well as incremental mode. Tests preserve the original failing assertion and cover the additional cases. Real-catalogue revalidation is required; this change does not constitute semantic or licence approval.
