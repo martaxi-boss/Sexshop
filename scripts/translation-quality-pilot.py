@@ -15,6 +15,7 @@ import re
 import resource
 import statistics
 import time
+import unicodedata
 
 ROOT = Path(__file__).resolve().parent
 DIRECT = ("facebook/m2m100_418M", "55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636", "mit")
@@ -287,37 +288,116 @@ class Direct:
         return decode_hypotheses(result.hypotheses,self.tokenizer,prefix,self.stats)
 
 
-def direct_smoke(direct):
-    """Cheap neutral controls before any long real-catalogue comparison.
+# Fixed, non-catalogue controls only. Never log text from caller-supplied
+# records. "Bom dia" can mean a greeting or a wish for a good day; preserve
+# the original literal-match result but do not use it as the sole language gate.
+NEUTRAL_CONTROLS = (("greeting","Bom dia.",""),
+                    ("closed_door","A porta está fechada.",""),
+                    ("negation","A porta não está aberta.",""),
+                    ("numeric","A caixa tem 20 cm.",""),
+                    ("brand","O produto LEGO tem 20 cm.","LEGO"))
+CONTROL_REFERENCES = {
+    ("fr","closed_door"): {"la porte est fermée","la porte est close"},
+    ("de","closed_door"): {"die tür ist geschlossen","die tür ist zu"},
+    ("fr","negation"): {"la porte n'est pas ouverte","la porte n’est pas ouverte"},
+    ("de","negation"): {"die tür ist nicht offen","die tür ist nicht geöffnet"},
+}
 
-    Only the basic language/decoder control gates the diagnosis. A failure
-    to preserve a brand/number in a protected control is useful evidence,
-    not a reason to hide the catalogue failure categories.
+
+def normalized_control(text):
+    return " ".join(unicodedata.normalize("NFC",text).casefold().strip().strip(".!?").split())
+
+
+def matches_control(language,label,candidates):
+    references = CONTROL_REFERENCES[(language,label)]
+    return any(normalized_control(value) in references for value in candidates)
+
+
+def native_control_candidates(directory):
+    """Reference runtime using the pinned original HF checkpoint in FP32.
+
+    Use the documented forced target-language BOS token, no remote code,
+    network, product text or commercial data. Restrict generation to the
+    three fixed diagnostic sentences; this is not a second catalogue run.
     """
-    basic_ok = True
-    reports = {}
-    controls = (("basic","Bom dia.",""),
-                ("numeric","A caixa tem 20 cm.",""),
-                ("brand","O produto LEGO tem 20 cm.","LEGO"))
+    import torch
+    from transformers import M2M100ForConditionalGeneration, M2M100Tokenizer
+    torch.set_num_threads(2)
+    path = str(directory/"direct-source")
+    tokenizer = M2M100Tokenizer.from_pretrained(path,local_files_only=True)
+    tokenizer.src_lang = "pt"
+    model = M2M100ForConditionalGeneration.from_pretrained(
+        path,local_files_only=True,trust_remote_code=False,torch_dtype=torch.float32,
+        use_safetensors=False).eval()
+    outputs = {}
     for language in LANGUAGES:
-        for label,source,brand in controls:
+        target_id = tokenizer.get_lang_id(language)
+        for label,source,_ in NEUTRAL_CONTROLS[:3]:
+            inputs = tokenizer(source,return_tensors="pt",truncation=False)
+            with torch.inference_mode():
+                generated = model.generate(**inputs,forced_bos_token_id=target_id,
+                    num_beams=4,num_return_sequences=4,do_sample=False,max_new_tokens=64)
+            candidates = []
+            for sequence in generated.tolist():
+                # Native generation starts with decoder_start_token_id,
+                # then the target-language token; padding may follow EOS.
+                if len(sequence)<4 or sequence[1]!=target_id:
+                    continue
+                while sequence and sequence[-1]==tokenizer.pad_token_id:
+                    sequence.pop()
+                if (len(sequence)<4 or sequence[-1]!=tokenizer.eos_token_id
+                        or tokenizer.unk_token_id in sequence or len(sequence)>=65):
+                    continue
+                candidates.append(tokenizer.decode(sequence,skip_special_tokens=True))
+            outputs[(language,label)] = candidates
+    return outputs
+
+
+def direct_smoke(direct, directory=None):
+    """Runtime/meaning controls, not approval of any real product.
+
+    The earlier greeting check remains visible for diagnosis. Separate it
+    from the clear contextual and negation controls; all numerical/brand
+    integrity gates for actual catalogue fields remain unchanged.
+    """
+    reports = {}
+    runtime_ok = True
+    native = native_control_candidates(directory) if directory is not None else None
+    for language in LANGUAGES:
+        for label,source,brand in NEUTRAL_CONTROLS:
             stats = Counter()
             before = direct.stats.copy()
             candidates = direct.infer(source,language)
             value = exact_candidate(source,candidates,brand,stats=stats)
-            # Known neutral greeting: require at least one correct simple
-            # target-language greeting, not an identical Portuguese output.
-            if label == "basic":
+            entry = {"diagnostics":dict(stats+(direct.stats-before))}
+            # These are generated only from the fixed neutral constants
+            # above. Limit size and escape in JSON. No actual product data.
+            entry["synthetic_candidates"] = [c[:240] for c in candidates[:4]]
+            if native is not None and (language,label) in native:
+                entry["native_fp32_candidates"] = [c[:240] for c in native[(language,label)][:4]]
+            if label == "greeting":
                 expected = r"\bbonjour\b" if language == "fr" else r"\bguten\s+(?:morgen|tag)\b"
-                ok = any(re.search(expected,c,re.I) for c in candidates)
-                basic_ok &= ok
+                entry["original_literal_match"] = any(re.search(expected,c,re.I) for c in candidates)
+                entry["status"] = "diagnostic_only"
+                entry["requires_language_review"] = not entry["original_literal_match"]
+                runtime_ok &= bool(candidates)
+            elif label in ("closed_door","negation"):
+                ok = matches_control(language,label,candidates)
+                entry["int8_reference_match"] = bool(ok)
+                if native is not None:
+                    native_ok = matches_control(language,label,native[(language,label)])
+                    entry["native_reference_match"] = bool(native_ok)
+                    ok &= native_ok
+                entry["pass"] = bool(ok)
+                runtime_ok &= bool(ok)
             else:
-                ok = value is not None
-            reports[language+":"+label] = {"pass":bool(ok),
-                "diagnostics":dict(stats+(direct.stats-before))}
-    print(json.dumps({"quality_direct_smoke":reports,"basic_runtime_ok":bool(basic_ok),
-                      "production_authorized":False}),flush=True)
-    if not basic_ok:
+                ok = value is not None and normalized_control(value)!=normalized_control(source)
+                entry["pass"] = bool(ok)
+                runtime_ok &= bool(ok)
+            reports[language+":"+label] = entry
+    print(json.dumps({"quality_direct_smoke":reports,"basic_runtime_ok":bool(runtime_ok),
+                      "semantic_review":"not_performed","production_authorized":False}),flush=True)
+    if not runtime_ok:
         raise ValueError("quality_direct_smoke_failed")
 
 
@@ -329,7 +409,7 @@ def diagnose(directory):
     This does NOT claim to reproduce exactly those 12 historical pairs.
     """
     direct = Direct(directory)
-    direct_smoke(direct)
+    direct_smoke(direct,directory)
     catalog = pilot.sample_catalog(directory/"catalog.json","brand-detail")
     fingerprint = hashlib.sha256(json.dumps(
         catalog["products"],ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
@@ -415,7 +495,7 @@ def compare(directory, review_output=None):
     if not isinstance(rows,list) or len(rows) > 30:
         raise ValueError("quality_pending_limit")
     direct = Direct(directory)
-    direct_smoke(direct)
+    direct_smoke(direct,directory)
     similarity = Similarity(directory)
     totals, methods, reasons, scores = Counter(), Counter(), Counter(), []
     report = []
@@ -496,7 +576,7 @@ def main():
         elif args.stage=="download-direct":
             download(args.directory,direct_only=True)
         elif args.stage=="smoke":
-            direct_smoke(Direct(args.directory))
+            direct_smoke(Direct(args.directory),args.directory)
         else:
             {"download":download,"convert":convert,"collect":collect,"diagnose":diagnose}[args.stage](args.directory)
     except Exception as exc:

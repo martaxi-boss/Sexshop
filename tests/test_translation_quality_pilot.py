@@ -8,6 +8,51 @@ spec.loader.exec_module(q)
 
 
 class QualityPilotTests(unittest.TestCase):
+    def test_context_controls_accept_reviewed_equivalents_not_opposite_meanings(self):
+        self.assertTrue(q.matches_control("fr","closed_door",["La porte est fermée."]))
+        self.assertTrue(q.matches_control("de","closed_door",["Die Tür ist zu."]))
+        self.assertTrue(q.matches_control("fr","negation",["La porte n’est pas ouverte."]))
+        self.assertTrue(q.matches_control("de","negation",["Die Tür ist nicht geöffnet."]))
+        self.assertFalse(q.matches_control("fr","negation",["La porte est ouverte."]))
+        self.assertFalse(q.matches_control("de","closed_door",["A porta está fechada."]))
+        self.assertFalse(q.matches_control("de","negation",["Die Tür ist offen."]))
+
+    def test_ambiguous_greeting_is_reported_without_hiding_clear_control_failure(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import json
+        class Model:
+            stats=q.Counter()
+            bad=False
+            def infer(self,text,language):
+                answers={
+                    ("fr","Bom dia."):"Bonne journée.",
+                    ("de","Bom dia."):"Guten Morgen.",
+                    ("fr","A porta está fechada."):"La porte est fermée.",
+                    ("de","A porta está fechada."):"Die Tür ist geschlossen.",
+                    ("fr","A porta não está aberta."):"La porte n'est pas ouverte.",
+                    ("de","A porta não está aberta."):"Die Tür ist nicht offen.",
+                    ("fr","A caixa tem 20 cm."):"La boîte mesure 20 cm.",
+                    ("de","A caixa tem 20 cm."):"Die Kiste ist 20 cm lang.",
+                    ("fr","O produto LEGO tem 20 cm."):"Le produit LEGO mesure 20 cm.",
+                    ("de","O produto LEGO tem 20 cm."):"Das Produkt LEGO ist 20 cm lang."}
+                if self.bad and text=="A porta não está aberta." and language=="fr":
+                    return ["La porte est ouverte."]
+                return [answers[(language,text)]]
+        direct=Model()
+        out=StringIO()
+        with redirect_stdout(out):
+            q.direct_smoke(direct)
+        report=json.loads(out.getvalue())
+        self.assertFalse(report["quality_direct_smoke"]["fr:greeting"]["original_literal_match"])
+        self.assertTrue(report["quality_direct_smoke"]["fr:greeting"]["requires_language_review"])
+        self.assertTrue(report["basic_runtime_ok"])
+        self.assertFalse(report["production_authorized"])
+        direct.bad=True
+        with redirect_stdout(StringIO()):
+            with self.assertRaisesRegex(ValueError,"quality_direct_smoke_failed"):
+                q.direct_smoke(direct)
+
     def test_decoder_diagnostics_keep_existing_rejection_rules(self):
         class Tokenizer:
             eos_token="</s>"
