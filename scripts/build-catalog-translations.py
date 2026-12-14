@@ -241,6 +241,15 @@ def brand_count(text, brand, mode="raw"):
     return len(re.findall(brand_pattern(brand.casefold(), mode), text.casefold()))
 
 
+def trademark_sequence(text, brand):
+    """Keep registered/trademark symbols attached to their source brand."""
+    if not brand:
+        return ((), tuple(c for c in text if c in ("™", "®")))
+    return (tuple(text[m.end():m.end()+1] for m in brand_spans(text, brand)
+                  if text[m.end():m.end()+1] in ("™", "®")),
+            tuple(c for c in text if c in ("™", "®")))
+
+
 def brand_mode(source, brand):
     """Diagnostic classification only; production validation uses raw matching.
 
@@ -347,6 +356,12 @@ def valid_brand_result(source, candidate, brand, mode="raw", *, stats=None, stag
         reason = "ambiguous_span"
     if reason is None and number_sequence(source) != number_sequence(result):
         reason = "numeric_sequence"
+    if reason is None:
+        try:
+            if trademark_sequence(source, brand) != trademark_sequence(result, brand):
+                reason = "trademark_symbol"
+        except ValueError:
+            reason = "ambiguous_span"
     if reason is None and re.search(r"[\x00-\x1f\x7f<>]", result):
         reason = "invalid_text"
     if reason is not None:
@@ -483,6 +498,11 @@ def safe_translation(source, translated, brand, limit, *, matching_mode=None):
     if not translated.strip() or len(translated) > limit or re.search(r"[\x00-\x1f\x7f<>]", translated):
         return False
     if numbers(source) != numbers(translated):
+        return False
+    try:
+        if trademark_sequence(source, brand) != trademark_sequence(translated, brand):
+            return False
+    except ValueError:
         return False
     mode = "raw" if matching_mode is None else matching_mode
     if not brand_occurrences_preserved(source, translated, brand, mode):
