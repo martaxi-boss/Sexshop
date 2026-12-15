@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {profileHash,sourceHash as coreSourceHash} from "../apps/ecommerce-shop-demo/src/lib/core-content-localization.mjs";
-import {contentPolicy,contentSite,contentEngine,approvedMode,projectContent,rawSourceHash,projectText} from "../apps/ecommerce-shop-demo/src/lib/sevelora-content-policy.mjs";
+import {contentPolicy,contentSite,contentEngine,approvedMode,projectContent,rawSourceHash,projectText,editorialProduct} from "../apps/ecommerce-shop-demo/src/lib/sevelora-content-policy.mjs";
 import {mkdtemp,writeFile,rm,mkdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
@@ -16,6 +16,12 @@ const textFor=(p,language)=>({
  fr:{name:"Article de test "+p.id,description:"Description de test "+p.id},
  de:{name:"Testartikel "+p.id,description:"Testbeschreibung "+p.id}
 })[language]||{name:p.name,description:p.description};
+const raw=data.products[0],corrected={id:raw.id,brand:raw.brand,name:raw.name+" revista",description:raw.description};
+const editorial={rawSourceHash:rawSourceHash(raw),correctedSourceHash:rawSourceHash(corrected),editorialSource:corrected};
+assert.equal(editorialProduct(raw,editorial).name,corrected.name);
+assert.equal(editorialProduct({...raw,price:999},editorial).name,corrected.name);
+assert.equal(editorialProduct({...raw,name:raw.name+" alterado"},editorial).name,raw.name+" alterado");
+assert.equal(editorialProduct(raw,{...editorial,correctedSourceHash:"stale"}),raw);
 const sourceHash=p=>coreSourceHash(contentPolicy,projectContent(p));
 const overlay={schema:1,site:contentSite,engine:contentEngine,profileHash:profileHash(contentPolicy),mode:approvedMode,production_authorized:true,initial_full_approval:true,reviewRequired:[],entries:Object.fromEntries(data.products.map(p=>[p.id,{sourceHash:sourceHash(p),rawSourceHash:rawSourceHash(p),translations:Object.fromEntries(["es","en","fr","de"].map(lang=>[lang,textFor(p,lang)]))}]))};
 assert.equal(projectText("Ruído < 60 dB"),"Ruído inferior a 60 dB");
