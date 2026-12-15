@@ -13,7 +13,7 @@ for(const s of selection){
 // Keep these permanent category slots, but quarantine the identified products
 // until documented supplier clearance or verified product/safety data is reviewed.
 // A missing/truncated warning in a subsequent feed must not lift a known hold.
-const heldProducts=new Set(["9030854","9030958","9031143","9036448","9036449","9022590","9024627","9025670","9025754"]);
+const heldProducts=new Set(["9030854","9030958","9031143","9036448","9036449","9022590","9024627","9025670","9025754","9011346","9008402","9023637"]);
 export function productOnHold(id,description){
   if(heldProducts.has(id))return true;
   const text=String(description??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/\s+/g,' ');
