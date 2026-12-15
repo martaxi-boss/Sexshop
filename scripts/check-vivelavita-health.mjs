@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
-import {slotForProduct,slots} from './vivelavita-selection-policy.mjs';
+import {slotForProduct,slots,productOnHold} from './vivelavita-selection-policy.mjs';
 export function catalogHealth(c,now=Date.now(),maxAgeHours=36){
   if(c.version!==1||c.merchantId!=='vivelavita'||c.feedId!=='pt-top2000'||!Array.isArray(c.products))throw Error('catalog_identity');
   const age=(now-Date.parse(c.updatedAt))/3600000;
@@ -8,6 +8,7 @@ export function catalogHealth(c,now=Date.now(),maxAgeHours=36){
   if(c.products.length<200||c.products.length>300)throw Error('catalog_count');
   const ids=new Set(),usedSlots=new Set();
   for(const p of c.products){
+    if(productOnHold(p.id,p.description))throw Error('catalog_product_on_hold');
     const slot=slotForProduct(p);
     if(!slot||ids.has(p.id)||usedSlots.has(slot.id)||p.currency!=='EUR'||!Number.isFinite(p.price)||p.price<=0||!p.inStock)throw Error('catalog_product');
     ids.add(p.id);usedSlots.add(slot.id);

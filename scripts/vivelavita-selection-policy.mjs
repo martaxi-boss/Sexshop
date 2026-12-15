@@ -9,6 +9,20 @@ for(const s of selection){
   if(!paths.has(s.source_category))paths.set(s.source_category,new Set());
   paths.get(s.source_category).add(s.category);
 }
+
+// Keep these permanent category slots, but quarantine the identified products
+// until documented supplier clearance or verified product/safety data is reviewed.
+// A missing/truncated warning in a subsequent feed must not lift a known hold.
+const heldProducts=new Set(["9030854","9030958","9031143","9036448","9036449","9022590","9024627","9025670","9025754"]);
+export function productOnHold(id,description){
+  if(heldProducts.has(id))return true;
+  const text=String(description??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/\s+/g,' ');
+  // Explicit online-sales prohibitions in the supplier feed; do not infer
+  // a prohibition from a generic mention of physical stores or e-commerce.
+  const ban=/\b(?:proibid[oa]s?|prohibid[oa]s?)\b[^.!?]{0,100}\b(?:comercio eletronico|comercio electronico|e[- ]?commerce|vendas? online|ventas? online)\b/;
+  return ban.test(text);
+}
+
 // Do not guess categories for new supplier paths or ambiguous source paths.
 export function approvedCategory(path){
   const mapped=paths.get(path);
