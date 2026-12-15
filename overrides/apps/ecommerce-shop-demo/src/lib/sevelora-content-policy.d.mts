@@ -7,3 +7,5 @@ export function projectContent(p:Product):{id:string,text:{name:string,descripti
 
 export function rawSourceHash(p:Product):string;
 export function projectText(text:string):string;
+
+export function editorialProduct(original:Product,row:Record<string,unknown>):Product;
