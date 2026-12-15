@@ -2,7 +2,7 @@ import 'server-only';
 import { lstat, readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { localizeContent } from './core-content-localization.mjs';
-import { contentPolicy, contentSite, contentEngine, approvedMode, projectContent, rawSourceHash } from './sevelora-content-policy.mjs';
+import { contentPolicy, contentSite, contentEngine, approvedMode, projectContent, rawSourceHash, editorialProduct } from './sevelora-content-policy.mjs';
 import type {Language} from './sevelora-locale';
 import { connection } from 'next/server';
 import { cache } from 'react';
@@ -45,7 +45,9 @@ export const getLocalizedCatalog=cache(async function(language:Language):Promise
    try{
     const row=Object.hasOwn(entries,p.id)?entries[p.id]:null;
     if(!record(row)||row.rawSourceHash!==rawSourceHash(p))return p;
-    const view=localizeContent(contentPolicy,contentSite,contentEngine,projectContent(p),language,overlay);
+    const source=editorialProduct(p,row);
+    if(Object.hasOwn(row,"editorialSource")&&source===p)return p;
+    const view=localizeContent(contentPolicy,contentSite,contentEngine,projectContent(source),language,overlay);
     if(view.language!==language)return p;
     return {...p,name:view.text.name,description:view.text.description,contentLanguage:language};
    }catch{return p;}
