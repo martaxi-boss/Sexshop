@@ -114,6 +114,16 @@ try{
   const txt=await(await fetch(base+"/sitemap.txt")).text();assert.ok(txt.split("\n").includes(origin+path));
  }
  const first=data.products[0];
+ const correctedFirst={id:first.id,brand:first.brand,name:first.name+" revista",description:first.description};
+ const originalRow=structuredClone(overlay.entries[first.id]);
+ overlay.entries[first.id]={...originalRow,sourceHash:sourceHash({...first,...correctedFirst}),
+   correctedSourceHash:rawSourceHash(correctedFirst),editorialSource:correctedFirst};
+ await writeFile(overlayPath,JSON.stringify(overlay));
+ let edited=await (await fetch(base+"/api/catalogo?lang=pt-PT")).json();
+ assert.equal(edited.products.find(x=>x.id===first.id).name,correctedFirst.name,"approved Portuguese correction");
+ edited=await (await fetch(base+"/api/catalogo?lang=en")).json();
+ assert.equal(edited.products.find(x=>x.id===first.id).name,textFor(first,"en").name,"translation resolves corrected source");
+ overlay.entries[first.id]=originalRow;
  overlay.entries[first.id].sourceHash="invalidated-source-text";
  await writeFile(overlayPath,JSON.stringify(overlay));
  let fallback=await (await fetch(base+"/api/catalogo?lang=es")).json();
