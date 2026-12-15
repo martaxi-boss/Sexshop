@@ -152,8 +152,7 @@ try{
  assert.equal(edited.products.find(x=>x.id===first.id).name,correctedFirst.name,"approved Portuguese correction");
  edited=await (await fetch(base+"/api/catalogo?lang=en")).json();
  assert.equal(edited.products.find(x=>x.id===first.id).name,textFor(first,"en").name,"translation resolves corrected source");
- overlay.entries[first.id]=originalRow;
- overlay.entries[first.id].sourceHash="invalidated-source-text";
+ overlay.entries[first.id]={...structuredClone(originalRow),sourceHash:"invalidated-source-text"};
  await writeFile(overlayPath,JSON.stringify(overlay));
  let fallback=await (await fetch(base+"/api/catalogo?lang=es")).json();
  assert.equal(fallback.products.find(x=>x.id===first.id).name,first.name,"stale translation rejected");
