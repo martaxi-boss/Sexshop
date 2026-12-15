@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'apps/ecommerce-shop-demo/src/app/page.tsx'
+      - 'apps/ecommerce-shop-demo/src/lib/sevelora-catalog-server.ts'
+      - 'apps/ecommerce-shop-demo/src/lib/sevelora-locale.ts'
+      - 'apps/ecommerce-shop-demo/src/lib/sevelora-seo.ts'
       - 'apps/ecommerce-shop-demo/src/components/sevelora-product-card.tsx'
       - 'scripts/home-performance.mjs'
       - '.github/workflows/sevelora-home-performance.yml'
