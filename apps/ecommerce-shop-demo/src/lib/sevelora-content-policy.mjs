@@ -17,7 +17,7 @@ export const editorialProduct=(original,row)=>{
     ||value.id!==original.id||value.brand!==original.brand
     ||typeof value.name!=="string"||!value.name.trim()||value.name.length>500
     ||typeof value.description!=="string"||!value.description.trim()||value.description.length>12000
-    ||/[\\x00-\\x1f\\x7f<>]/.test(value.name+value.description)
+    ||/[\x00-\x1f\x7f<>]/.test(value.name+value.description)
     ||row.rawSourceHash!==rawSourceHash(original)
     ||row.correctedSourceHash!==rawSourceHash(value))return original;
  return {...original,name:value.name,description:value.description};
