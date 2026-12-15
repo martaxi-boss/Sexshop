@@ -505,6 +505,20 @@ const rows:readonly (readonly [string,string,string,string,string])[]=[
     "Dessous aus dem Partnerkatalog."
   ],
   [
+    "Catálogo de artigos íntimos · Sex Shop",
+    "Intimate products catalogue · Sex Shop",
+    "Catálogo de juguetes sexuales · Sex Shop",
+    "Catalogue de produits intimes · Sex Shop",
+    "Katalog für Intimprodukte · Sexshop"
+  ],
+  [
+    "Ficha informativa: características, preço e disponibilidade no catálogo do parceiro.",
+    "Product information: features, price and availability in the partner catalogue.",
+    "Ficha informativa: características, precio y disponibilidad en el catálogo del colaborador.",
+    "Fiche informative : caractéristiques, prix et disponibilité dans le catalogue partenaire.",
+    "Produktinformationen: Eigenschaften, Preis und Verfügbarkeit im Partnerkatalog."
+  ],
+  [
     "Sex Shop · Catálogo",
     "Sex Shop · Catalogue",
     "Sex Shop · Catálogo",
@@ -1156,11 +1170,11 @@ const rows:readonly (readonly [string,string,string,string,string])[]=[
     "Informationen zu Affiliate-Links, Provisionen, Preisen, Zahlungen und Verantwortlichkeiten des Partners."
   ],
   [
-    "Os guias detalhados e as descrições do fornecedor estão em português.",
-    "Detailed guides and supplier descriptions are in Portuguese.",
-    "Las guías detalladas y las descripciones del proveedor están en portugués.",
-    "Les guides détaillés et descriptions du fournisseur sont en portugais.",
-    "Ausführliche Ratgeber und Lieferantenbeschreibungen sind auf Portugiesisch."
+    "Os guias detalhados estão em português. As descrições sem tradução aprovada são apresentadas em português.",
+    "Detailed guides are in Portuguese. Descriptions without an approved translation are shown in Portuguese.",
+    "Las guías detalladas están en portugués. Las descripciones sin traducción aprobada se muestran en portugués.",
+    "Les guides détaillés sont en portugais. Les descriptions sans traduction approuvée sont affichées en portugais.",
+    "Ausführliche Ratgeber sind auf Portugiesisch. Beschreibungen ohne freigegebene Übersetzung werden auf Portugiesisch angezeigt."
   ],
   [
     "O idioma é escolhido pelo país aproximado do IP público, consultado localmente, sem enviar o IP a um serviço externo. O país não determina as condições de entrega.",

@@ -62,7 +62,7 @@ try{
   assert.ok(products.every(p=>!forbiddenIds.includes(p.id)),"Unknown product present in catalog fixture");
   for(const id of forbiddenIds)assert.equal((await fetch(base+'/produto/'+id)).status,404,"Unknown product detail must be 404: "+id);
   const categoryCount=new Set(products.map(p=>p.categories[0])).size;
-  assert.equal(new Set(txtUrls).size,products.length+5+categoryCount+2*(2+categoryCount),"Original routes and stable PT/ES landing pages appear once");
+  assert.equal(new Set(txtUrls).size,products.length+5+categoryCount+5*(4+categoryCount)+products.length,"Original routes, five translated editorial variants and PT product URLs without a foreign overlay appear once");
   assert.ok(!txtUrls.some(url=>url.endsWith('/categoria/bdsm')),"Retired category must not appear in sitemap");
   assert.ok(!txtUrls.some(url=>forbiddenIds.some(id=>url.endsWith('/produto/'+id))),"Unknown products must not appear in sitemap");
   assert.ok(txtUrls.every(url=>url===origin||url.startsWith(origin+"/")),"Only canonical public URLs");
@@ -89,8 +89,10 @@ try{
   assert.deepEqual(updated[0],updated[1],"Original and alternate XML must track a feed update");
   assert.deepEqual(updated[0],updated[2],"XML and TXT must track a feed update");
   const remainingCategories=new Set(products.slice(0,-1).map(p=>p.categories[0])).size;
-  assert.equal(updated[0].length,products.length-1+5+remainingCategories+2*(2+remainingCategories));
+  assert.equal(updated[0].length,2*(products.length-1)+5+remainingCategories+5*(4+remainingCategories));
   assert.ok(!updated[0].includes(origin+"/produto/"+removed.id));
+  assert.ok(!updated[0].includes(origin+"/pt/produto/"+removed.id));
+  assert.ok(updated[0].every(url=>!/^\/(es|en|fr|de)\/produto\//.test(new URL(url).pathname)),"Unapproved foreign products must not enter the sitemap");
   console.log("SITEMAP_LIVE_SYNC=PASS urls="+updated[0].length);
 }finally{
   server.kill("SIGTERM");

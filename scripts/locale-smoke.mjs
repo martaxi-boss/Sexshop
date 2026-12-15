@@ -67,30 +67,59 @@ try{
   const filtered=await page("/catalogo?q="+q,country,lang,"/catalogo");
   assert.ok(filtered.includes(expected.name),"localized server search "+lang);
  }
- for(const [prefix,lang] of [["pt","pt-PT"],["es","es"],["fr","fr"],["de","de"],["en","en"]]){
-  const indexable=prefix==="pt"||prefix==="es";
-  const path="/"+prefix+"/inicio";
-  const home=await page(path,"DE",lang,indexable?path:"/",!indexable);
-  assert.ok(home.includes('href="/'+prefix+'/catalogo"'));
-  if(indexable){
-   const links=[...home.matchAll(/<link\b[^>]*>/gi)].map(m=>m[0]);
-   for(const [code,destination] of [["pt-PT","/pt/inicio"],["es-ES","/es/inicio"],["x-default","/"]]){
-    assert.ok(links.some(link=>{
-     const href=link.match(/\bhref="([^"]+)"/i)?.[1];
-     return link.toLowerCase().includes('hreflang="'+code.toLowerCase()+'"')&&href&&new URL(href).href===new URL(origin+destination).href;
-    }),code+" alternate URL");
-   }
+ const localeRows=[["pt","pt-PT","pt-PT"],["es","es","es-ES"],["fr","fr","fr"],["de","de","de"],["en","en","en"]];
+ function alternates(html,path,allowed=localeRows){
+  const found={};
+  for(const [link] of html.matchAll(/<link\b[^>]*>/gi)){
+   const code=link.match(/\bhreflang="([^"]+)"/i)?.[1];
+   const href=link.match(/\bhref="([^"]+)"/i)?.[1];
+   if(code&&href){assert.ok(!Object.hasOwn(found,code),"Duplicate alternate "+code);found[code]=new URL(href.replaceAll("&amp;","&")).href;}
   }
-  const cat="/"+prefix+"/catalogo",h=await page(cat,"PT",lang,indexable?cat:"/catalogo",!indexable);
+  const expected=Object.fromEntries(allowed.map(([prefix,,code])=>[code,new URL(origin+"/"+prefix+(path==="/" ? "/inicio":path)).href]));
+  expected["x-default"]=new URL(origin+path).href;
+  assert.deepEqual(found,expected,"Reciprocal language cluster "+path);
+ }
+ async function sitemapUrls(){
+  const [xml,alias,txt]=await Promise.all(["/sitemap.xml","/sitemap-search.xml","/sitemap.txt"].map(async path=>{
+   const r=await fetch(base+path);assert.equal(r.status,200,path);
+   const body=await r.text();return path.endsWith(".txt")?body.trimEnd().split("\n"):[...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
+  }));
+  assert.deepEqual(xml,alias);assert.deepEqual(xml,txt);assert.equal(new Set(xml).size,xml.length);
+  return new Set(xml);
+ }
+ const firstId=data.products[0].id,firstPath="/produto/"+firstId;
+ const allUrls=await sitemapUrls();
+ const categoryCount=new Set(data.products.flatMap(p=>p.categories)).size;
+ assert.equal(allUrls.size,data.products.length+5+categoryCount+5*(4+categoryCount)+5*data.products.length,"Full approved language sitemap");
+ for(const [prefix,lang] of localeRows){
+  const path="/"+prefix+"/inicio";
+  const home=await page(path,"DE",lang,path);
+  assert.ok(home.includes('href="/'+prefix+'/catalogo"'));
+  alternates(home,"/");
+  const cat="/"+prefix+"/catalogo",h=await page(cat,"PT",lang,cat);
+  alternates(h,"/catalogo");
   assert.ok(h.includes('href="/'+prefix+'/produto/'));
-  const id=data.products[0].id,detail="/produto/"+id;
-  const product=await page("/"+prefix+detail,"PT",lang,detail,true);
+  const detail=firstPath;
+  const product=await page("/"+prefix+detail,"PT",lang,"/"+prefix+detail);
+  alternates(product,detail);
   assert.ok(product.includes('<h1 lang="'+lang+'">'+textFor(data.products[0],lang).name+'</h1>'),"explicit product language");
+  assert.ok(product.includes('"url":"'+origin+"/"+prefix+detail+'"'),"Product structured data must identify its canonical language URL");
   const category=data.products[0].categories[0];
   const categoryPath="/"+prefix+"/categoria/"+category;
-  const categoryHtml=await page(categoryPath,"PT",lang,indexable?categoryPath:"/categoria/"+category,!indexable);
+  const categoryHtml=await page(categoryPath,"PT",lang,categoryPath);
+  alternates(categoryHtml,"/categoria/"+category);
   assert.ok(categoryHtml.includes(textFor(data.products[0],lang).name),"localized category");
+  for(const info of ["/sobre","/afiliacao"]){
+   const infoHtml=await page("/"+prefix+info,"PT",lang,"/"+prefix+info);alternates(infoHtml,info);
+   assert.ok(allUrls.has(origin+"/"+prefix+info));
+  }
+  const guide=await page("/"+prefix+"/guias","PT",lang,"/guias",true);
+  assert.ok(!/hreflang="/i.test(guide),"Untranslated guide must not publish alternate annotations");
+  assert.ok(!allUrls.has(origin+"/"+prefix+"/guias"));
+  for(const p of data.products)assert.ok(allUrls.has(origin+"/"+prefix+"/produto/"+p.id),"Missing approved product URL");
  }
+ alternates(await page(firstPath,"DE","de",firstPath),firstPath);
+ console.log("INTERNATIONAL_APPROVED_SITEMAP=PASS urls="+allUrls.size);
  // Indexed Portuguese and Spanish landing pages must not share an identical title.
  const expectedTitles=[
   ["/pt/catalogo","pt-PT","Catálogo de artigos íntimos · Sex Shop | Sevelora"],
@@ -128,12 +157,31 @@ try{
  await writeFile(overlayPath,JSON.stringify(overlay));
  let fallback=await (await fetch(base+"/api/catalogo?lang=es")).json();
  assert.equal(fallback.products.find(x=>x.id===first.id).name,first.name,"stale translation rejected");
+ const invalidUrls=await sitemapUrls();
+ assert.equal(invalidUrls.size,allUrls.size-4,"Invalidate precisely four stale foreign product URLs");
+ for(const prefix of ["es","en","fr","de"]){
+  const lang=prefix;
+  const invalidPath="/"+prefix+firstPath;
+  assert.ok(!invalidUrls.has(origin+invalidPath));
+  const invalid=await page(invalidPath,"PT",lang,"/pt"+firstPath,true);
+  assert.ok(!/hreflang="/i.test(invalid),"No alternate annotations on a fallback page");
+  assert.ok(invalid.includes('<h1 lang="pt-PT">'+first.name+'</h1>'));
+ }
+ alternates(await page("/pt"+firstPath,"DE","pt-PT","/pt"+firstPath),firstPath,localeRows.filter(x=>x[0]==="pt"));
+ alternates(await page(firstPath,"DE","de",firstPath),firstPath,localeRows.filter(x=>x[0]==="pt"));
+ console.log("INTERNATIONAL_STALE_TRANSLATION_EXCLUSION=PASS");
  await writeFile(overlayPath,JSON.stringify({...overlay,mode:"google-languageapp-candidates-v1",production_authorized:false}));
  const staged=await (await fetch(base+"/api/catalogo?lang=fr")).json();
  assert.equal(staged.products.find(x=>x.id===first.id).name,first.name,"private candidate cache must never render");
+ const candidateUrls=await sitemapUrls();
+ assert.ok([...candidateUrls].every(url=>!/^\/(es|en|fr|de)\/produto\//.test(new URL(url).pathname)),"Candidate cache must never enter foreign product sitemap");
+ await page("/fr"+firstPath,"PT","fr","/pt"+firstPath,true);
  await writeFile(overlayPath,"not-json");
  fallback=await (await fetch(base+"/api/catalogo?lang=es")).json();
  assert.equal(fallback.products.find(x=>x.id===first.id).name,first.name,"malformed overlay fails closed");
+ assert.deepEqual(await sitemapUrls(),candidateUrls,"Malformed overlay must fail closed in all sitemap formats");
+ await writeFile(overlayPath,JSON.stringify({...overlay,entries:{...overlay.entries,[first.id]:originalRow}}));
+ assert.deepEqual(await sitemapUrls(),allUrls,"Reapproved source restores exact language URLs");
  console.log("LOCALIZED_PRODUCT_CONTENT=PASS synthetic fixtures; source identity and offers preserved");
  console.log("LOCALE_COUNTRY_AND_EXPLICIT_ROUTES=PASS");
 }finally{server.kill("SIGTERM");await rm(dir,{recursive:true,force:true})}
