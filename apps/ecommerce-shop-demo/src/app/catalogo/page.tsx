@@ -5,7 +5,7 @@ import {notFound} from "next/navigation";
 import {catalogueHref,pageNumber,pageSize} from "@/lib/sevelora-pagination";
 import {matchesCategory} from "@/lib/sevelora-products";
 import Catalogue from "@/components/sevelora-catalogue";
-import {getCatalog} from "@/lib/sevelora-catalog-server";
+import {getLocalizedCatalog} from "@/lib/sevelora-catalog-server";
 import {categories} from "@/lib/sevelora-data";
 import {independentCategory} from "@/lib/sevelora-independent-category";
 import {catalogView} from "@/lib/sevelora-catalog-view";
@@ -27,7 +27,7 @@ export default async function CatalogoPage({searchParams}:{searchParams:Promise<
  const category=categories.some(c=>c.slug===p.categoria)?(p.categoria??"todos"):"todos";
  const query=typeof p.q==="string"?p.q.slice(0,100):"";
  const type=typeof p.tipo==="string"&&/^[a-z0-9-]{1,40}$/.test(p.tipo)?p.tipo:"";
- const page=pageNumber(p.pagina),catalog=await getCatalog();
+ const page=pageNumber(p.pagina),catalog=await getLocalizedCatalog(ctx.language);
  const fold=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-PT");
  const count=catalog.products.filter(product=>matchesCategory(product,category)&&(!type||product.subcategories.includes(type))&&(!query||fold([product.name,product.description,product.brand].join(" ")).includes(fold(query.trim())))).length;
  if(page>1&&(page-1)*pageSize>=count)notFound();

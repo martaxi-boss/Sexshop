@@ -1491,5 +1491,12 @@ const rows:readonly (readonly [string,string,string,string,string])[]=[
     "Produits anaux",
     "Analprodukte"
   ]
+,[
+    "Tradução da descrição do parceiro. Confirma os detalhes na loja antes de comprar.",
+    "Translated partner description. Confirm the details at the store before purchasing.",
+    "Traducción de la descripción del colaborador. Confirma los detalles en la tienda antes de comprar.",
+    "Traduction de la description du partenaire. Vérifiez les détails en boutique avant l’achat.",
+    "Übersetzte Partnerbeschreibung. Prüfen Sie die Details vor dem Kauf im Shop."
+  ]
 ];
 export const messages=new Map<string,Record<"en"|"es"|"fr"|"de",string>>(rows.map(([pt,en,es,fr,de])=>[pt,{en,es,fr,de}] as const));

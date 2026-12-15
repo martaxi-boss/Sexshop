@@ -19,7 +19,7 @@ export default function Catalogue({catalog,totalProducts,counts,typeOptions,init
     if(fullCatalog)return Promise.resolve(fullCatalog);
     if(!fullRequest.current){
       setLoading(true);
-      fullRequest.current=fetch("/api/catalogo",{cache:"no-store"}).then(r=>{
+      fullRequest.current=fetch("/api/catalogo?lang="+encodeURIComponent(locale.language),{cache:"no-store"}).then(r=>{
         if(!r.ok)throw Error("catalog_fetch");
         return r.json() as Promise<ProductCatalog>;
       }).then(c=>{setFullCatalog(c);setLoading(false);setLoadError(false);return c;}).catch(e=>{fullRequest.current=null;setLoading(false);setLoadError(true);throw e;});
@@ -49,10 +49,10 @@ export default function Catalogue({catalog,totalProducts,counts,typeOptions,init
       (!type||(p.subcategories||[]).includes(type))&&
       (!term||fold([p.name,p.description,p.brand].join(" ")).includes(term))
     );
-    if(sort==="az")items=[...items].sort((a,b)=>a.name.localeCompare(b.name,"pt-PT"));
+    if(sort==="az")items=[...items].sort((a,b)=>a.name.localeCompare(b.name,locale.language));
     if(sort==="price")items=[...items].sort((a,b)=>(a.price??Infinity)-(b.price??Infinity));
     return items;
-  },[fullCatalog,catalog,category,type,query,sort]);
+  },[fullCatalog,catalog,category,type,query,sort,locale.language]);
   const chooseCategory=(slug:string)=>{void loadAll().catch(()=>{});setCategory(slug);setType("");setLimit(pageSize);setOffset(0);};
   const chooseType=(slug:string)=>{void loadAll().catch(()=>{});setType(slug);setLimit(pageSize);setOffset(0);};
   const updateQuery=(value:string)=>{void loadAll().catch(()=>{});setQuery(value);setLimit(pageSize);setOffset(0);};

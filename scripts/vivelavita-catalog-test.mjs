@@ -3,6 +3,7 @@ import {normalizeVivelavita} from './sync-vivelavita.mjs';
 import {fixtureRows} from './vivelavita-fixture.mjs';
 import {parseCsv} from './parse-csv.mjs';
 
+import {productOnHold,slots} from './vivelavita-selection-policy.mjs';
 import {catalogHealth} from './check-vivelavita-health.mjs';
 
 const rows=fixtureRows();
@@ -35,7 +36,7 @@ const extras=missing.map((source,i)=>synthetic(source,String(99999001+i)));
 const daily=[...before.slice(3),...extras];
 const replaced=normalizeVivelavita(daily,new Date(),catalog);
 assert.equal(replaced.products.length,300);
-assert.equal(replaced.replacementCount,3);
+assert.equal(replaced.replacementCount,catalog.replacementCount+3);
 assert.equal(replaced.missingSlots,0);
 assert.deepEqual(replaced.missingByCategory,{});
 for(const p of extras){
@@ -68,14 +69,36 @@ assert.equal(fallback.products.find(p=>p.id==='99999100').categories[0],catalog.
 const third=normalizeVivelavita([...before,...extras.map((p,i)=>i===0?{...p,availability:'out of stock'}:p)],new Date(),replaced);
 assert.equal(third.products.length,300);
 assert.ok(!third.products.some(p=>p.id===extras[0].id));
-assert.equal(third.replacementCount,2);
+assert.equal(third.replacementCount,catalog.replacementCount+2);
 // Production's pre-migration JSON had no selectionSlot or sourceCategory.
-const legacy={...catalog,products:catalog.products.map(({selectionSlot,sourceCategory,...p})=>p)};
+const legacy={...catalog,products:catalog.products.filter(p=>p.id===p.selectionSlot).map(({selectionSlot,sourceCategory,...p})=>p)};
 const migrated=normalizeVivelavita(before,new Date(),legacy);
 assert.deepEqual(new Set(migrated.products.map(p=>p.id)),new Set(catalog.products.map(p=>p.id)));
 assert.equal(catalogHealth(migrated).missingSlots,0);
 assert.deepEqual(catalogHealth(noExtra).missingByCategory,noExtra.missingByCategory);
 assert.throws(()=>catalogHealth({...replaced,missingSlots:3}),/catalog_missing_count/);
+// Both known holds and newly declared online restrictions must be excluded.
+const heldSlots=[...slots.values()].filter(s=>productOnHold(s.id,''));
+assert.equal(heldSlots.length,9);
+assert.ok(catalog.products.every(p=>!productOnHold(p.id,p.description)));
+assert.equal(catalog.replacementCount,9);
+const attemptedReturn=heldSlots.map(s=>({...synthetic(before[0],s.id),product_type:s.source_category}));
+const noReturn=normalizeVivelavita([...before,...attemptedReturn],new Date(),catalog);
+assert.equal(noReturn.products.length,300);
+assert.ok(heldSlots.every(s=>!noReturn.products.some(p=>p.id===s.id)));
+const warning='A venda deste produto é proibida em qualquer canal de comércio eletrônico.';
+const alternateWarning='Este produto está proibido de ser vendido em qualquer canal de comércio eletrônico.';
+assert.ok(productOnHold('99999901',warning));
+assert.ok(productOnHold('99999901',alternateWarning));
+assert.ok(productOnHold('99999901','Venta prohibida en cualquier canal de comercio electrónico.'));
+assert.ok(!productOnHold('99999901','Disponível em lojas físicas e comércio eletrónico.'));
+const newHoldRows=[...before.map((r,i)=>i===0?{...r,description:warning}:r),synthetic(before[0],'99999901')];
+const newHold=normalizeVivelavita(newHoldRows,new Date(),catalog);
+assert.equal(newHold.products.length,300);
+assert.ok(!newHold.products.some(p=>p.id===before[0].id));
+assert.ok(newHold.products.some(p=>p.id==='99999901'));
+assert.throws(()=>catalogHealth({...catalog,products:catalog.products.map((p,i)=>i===0?{...p,description:warning}:p)}),/catalog_product_on_hold/);
+console.log('VIVELAVITA_ELIGIBILITY_HOLDS=PASS');
 const schedule=(await import('node:fs/promises')).readFile;
 const timer=await schedule(new URL('../infra/sexshop-vivelavita-sync.timer',import.meta.url),'utf8');
 assert.equal((timer.match(/^OnCalendar=/gm)||[]).length,1);

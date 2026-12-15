@@ -32,7 +32,7 @@ jobs:
       NEXT_PUBLIC_SITE_URL: "https://sevelora.eu"
       NEXT_PUBLIC_LAUNCH: "true"
     steps:
-      - uses: actions/checkout@v5.1.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@v6.1.1
@@ -81,7 +81,7 @@ jobs:
       contents: write
       pull-requests: read
     steps:
-      - uses: actions/checkout@v5.1.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
       - name: Retire only merged exact release branch
@@ -89,12 +89,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          branch=fix/seo-final-20261213
+          for branch in fix/catalogue-pt-replacement-20261214 fix/catalogue-daily-midnight-20261214 fix/catalogue-localization-20261213; do
           head=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
-          if test -z "$head"; then exit 0; fi
+          if test -z "$head"; then continue; fi
           [[ "$head" =~ ^[0-9a-f]{40}$ ]]
           gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&head=martaxi-boss:$branch&per_page=100" | jq -e --arg head "$head" '[.[] | select(.merged_at != null and .head.sha == $head and .base.ref == "main")] | length == 1' >/dev/null
           git fetch origin "refs/heads/$branch"
           git merge-base --is-ancestor "$head" HEAD
           git push --force-with-lease="refs/heads/$branch:$head" origin ":refs/heads/$branch"
           echo SEVELORA_SOURCE_RELEASE_REF_RETIRED=PASS
+          done

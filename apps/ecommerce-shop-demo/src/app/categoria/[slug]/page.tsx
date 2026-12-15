@@ -4,7 +4,7 @@ import type {Metadata} from "next";
 import {catalogueHref,pageNumber,pageSize} from "@/lib/sevelora-pagination";
 import {notFound} from "next/navigation";
 import Catalogue from "@/components/sevelora-catalogue";
-import {getCatalog} from "@/lib/sevelora-catalog-server";
+import {getLocalizedCatalog} from "@/lib/sevelora-catalog-server";
 import {matchesCategory} from "@/lib/sevelora-products";
 import {categoryBySlug} from "@/lib/sevelora-data";
 import {catalogView} from "@/lib/sevelora-catalog-view";
@@ -23,7 +23,7 @@ export async function generateMetadata({params,searchParams}:{params:Promise<{sl
 export default async function CategoryPage({params,searchParams}:{params:Promise<{slug:string}>;searchParams:Promise<{pagina?:string}>}){
  const ctx=await localeContext(),tr=(s:string)=>translate(ctx.language,s),href=(s:string)=>localizedHref(ctx.prefix,s);
  const {slug}=await params,c=categoryBySlug(slug);if(!c)notFound();
- const catalog=await getCatalog(),matching=catalog.products.filter(p=>matchesCategory(p,slug));
+ const catalog=await getLocalizedCatalog(ctx.language),matching=catalog.products.filter(p=>matchesCategory(p,slug));
  const page=pageNumber((await searchParams).pagina);
  if(page>1&&(page-1)*pageSize>=matching.length)notFound();
  const suggestions=c.filters.filter(f=>matching.some(p=>(p.subcategories||[]).includes(f.type)));

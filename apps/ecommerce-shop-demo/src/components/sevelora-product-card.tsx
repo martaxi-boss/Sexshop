@@ -13,8 +13,8 @@ export function ProductCard({product:p,priority=false,eager=false,staticImage=fa
      {optimize?(staticImage?<img {...getImageProps(imageProps).props}/>:<Image {...imageProps}/>):<img src={p.image} alt={p.name} loading={loading} fetchPriority={priority?"high":"auto"} decoding="async" width="400" height="400"/>}
    </a>
    <div className="real-product-copy">
-     <h3 lang="pt-PT"><a href={href("/produto/"+p.id)}>{p.name}</a></h3>
-     <p className="product-price">{p.price!==null?euro(p.price):tr("Consultar preço na loja")}</p>
+     <h3 lang={p.contentLanguage||"pt-PT"}><a href={href("/produto/"+p.id)}>{p.name}</a></h3>
+     <p className="product-price">{p.price!==null?euro(p.price,locale.language):tr("Consultar preço na loja")}</p>
      {!p.inStock&&<p className="product-stock">{tr("Indisponível no parceiro")}</p>}
      <div className="product-card-actions">{p.inStock?
        <a className="button button-dark" href={p.affiliateUrl} rel="sponsored nofollow noopener" aria-label={tr("Ver ")+p.name+tr(" na loja parceira, no mesmo separador")}>{tr("Ver na loja ↗")}</a>:

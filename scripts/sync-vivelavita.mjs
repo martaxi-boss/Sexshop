@@ -4,7 +4,7 @@ import {catalogHealth} from './check-vivelavita-health.mjs';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseCsv} from './parse-csv.mjs';
-import {slots,approvedCategory,slotForProduct,idPattern} from './vivelavita-selection-policy.mjs';
+import {slots,approvedCategory,slotForProduct,idPattern,productOnHold} from './vivelavita-selection-policy.mjs';
 
 const required=['id','item_group_id','gtin','title','description','brand','product_type','price','sale_price','currency','availability','link','image_link'];
 const clean=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&#39;/g,"'").replace(/\s+/g,' ').trim();
@@ -48,11 +48,13 @@ export function normalizeVivelavita(rows,now=new Date(),previous=null){
     const base=money(row.price),price=row.sale_price?money(row.sale_price):base;
     if(price>base)throw Error('invalid_sale');
     if(row.availability!=='in stock')continue;
+    const description=clean(row.description);
+    if(productOnHold(id,description))continue;
     const original=slots.get(id);
     if(original&&original.source_category!==row.product_type)throw Error('review_category_changed');
     const category=original?.category??approvedCategory(row.product_type);
     if(!category)continue;
-    const name=clean(row.title),description=clean(row.description),brand=clean(row.brand);
+    const name=clean(row.title),brand=clean(row.brand);
     if(!name||!description||!brand){
       if(original)throw Error('missing_selected_content');
       continue;
