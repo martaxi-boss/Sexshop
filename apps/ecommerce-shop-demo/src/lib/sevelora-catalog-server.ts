@@ -27,7 +27,7 @@ const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&
 // Optional, explicitly approved local text overlay. No remote translation in HTTP requests.
 export const getLocalizedCatalog=cache(async function(language:Language):Promise<ProductCatalog>{
  const catalog=await getCatalog();
- if(language==="pt-PT"||catalog.stale||!catalog.products.length)return catalog;
+ if(catalog.stale||!catalog.products.length)return catalog;
  try{
   const sourcePath=catalogPath();
   const directory=join(dirname(sourcePath),"localization");
@@ -47,6 +47,7 @@ export const getLocalizedCatalog=cache(async function(language:Language):Promise
     if(!record(row)||row.rawSourceHash!==rawSourceHash(p))return p;
     const source=editorialProduct(p,row);
     if(Object.hasOwn(row,"editorialSource")&&source===p)return p;
+    if(language==="pt-PT")return source;
     const view=localizeContent(contentPolicy,contentSite,contentEngine,projectContent(source),language,overlay);
     if(view.language!==language)return p;
     return {...p,name:view.text.name,description:view.text.description,contentLanguage:language};
