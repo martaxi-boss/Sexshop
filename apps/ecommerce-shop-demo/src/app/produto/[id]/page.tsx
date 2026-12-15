@@ -1,8 +1,8 @@
 import {localeContext} from "@/lib/sevelora-locale-server";
-import {translate,localizedHref} from "@/lib/sevelora-locale";
+import {translate,localizedHref,localeAlternates} from "@/lib/sevelora-locale";
 import type {Metadata} from "next";
 import {notFound} from "next/navigation";
-import {getLocalizedCatalog} from "@/lib/sevelora-catalog-server";
+import {getLocalizedCatalog,getProductSeoLanguages} from "@/lib/sevelora-catalog-server";
 import {categoryBySlug,subcategoryLabels} from "@/lib/sevelora-data";
 import {euro} from "@/lib/sevelora-products";
 import {localizedMetadata,productDescription,breadcrumbs,productData,safeJsonLd} from "@/lib/sevelora-seo";
@@ -11,15 +11,17 @@ export async function generateMetadata({params}:{params:Promise<{id:string}>}):P
  const path="/produto/"+encodeURIComponent(id);
  if(!p)return {alternates:{canonical:path},title:"Produto Sevelora",robots:{index:false,follow:true}};
  const title=p.name,description=productDescription(p);
- return localizedMetadata(ctx,title,description,path,false);
+ return localizedMetadata(ctx,title,description,path,false,await getProductSeoLanguages(id));
 }
 export default async function ProductPage({params}:{params:Promise<{id:string}>}){
  const ctx=await localeContext(),tr=(s:string)=>translate(ctx.language,s),href=(s:string)=>localizedHref(ctx.prefix,s);
  const {id}=await params;const catalog=await getLocalizedCatalog(ctx.language);const p=catalog.products.find(p=>p.id===id);if(!p)notFound();
  const partner='ViveLaVita';
  const cats=p.categories.map(categoryBySlug).filter(x=>x!==undefined);
- const trail=[{name:tr("Início"),path:href("/")},{name:tr("Catálogo"),path:href("/catalogo")},{name:p.name,path:"/produto/"+encodeURIComponent(p.id)}];
- const product=productData(p,partner);
+ const productPath="/produto/"+encodeURIComponent(p.id);
+ const canonical=localeAlternates(ctx,productPath,await getProductSeoLanguages(id)).canonical;
+ const trail=[{name:tr("Início"),path:href("/")},{name:tr("Catálogo"),path:href("/catalogo")},{name:p.name,path:canonical}];
+ const product=productData(p,partner,canonical);
  return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbs(trail))}}/>{product&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(product)}}/>}<div className="breadcrumb shell"><a href={href("/")}>{tr("Início")}</a><span>/</span><a href={href("/catalogo")}>{tr("Catálogo")}</a><span>/</span><strong lang={p.contentLanguage||"pt-PT"}>{p.name}</strong></div>
  <section className="shell product-detail"><div className="detail-image"><img src={p.image} alt={p.name} width="600" height="600" loading="eager" fetchPriority="high" decoding="async"/></div><div>
  <span className="eyebrow">{partner.toLocaleUpperCase('pt-PT')} · {tr("LINK DE AFILIADO")}</span><h1 lang={p.contentLanguage||"pt-PT"}>{p.name}</h1>

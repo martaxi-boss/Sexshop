@@ -17,7 +17,7 @@ export default async function GuiasPage() {
       <span className="eyebrow">{tr("CONHECER É ESCOLHER MELHOR")}</span>
       <h1>{tr("Descobrir é natural.")}</h1>
       <p className="page-lede">{tr("Encontra critérios para comparar artigos e confirmar as condições da compra antes de seguir para a loja parceira.")}</p>
-      {ctx.language!=="pt-PT"&&<p>{tr("Os guias detalhados e as descrições do fornecedor estão em português.")}</p>}
+      {ctx.language!=="pt-PT"&&<p>{tr("Os guias detalhados estão em português. As descrições sem tradução aprovada são apresentadas em português.")}</p>}
       <div className="guides-long" lang="pt-PT">
         <article id={guides[0].slug}>
           <span>GUIA 01</span><h2>{guides[0].title}</h2>
