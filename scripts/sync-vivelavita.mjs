@@ -99,6 +99,25 @@ export function normalizeVivelavita(rows,now=new Date(),previous=null){
       if(candidate)take(slot,candidate);
     }
   }
+  // All directly usable candidates have been tried. A returned original can
+  // fill its own place and release its current replacement for an empty place
+  // of the same approved category. Never displace a product to create a gap.
+  // Leave a full catalogue alone to preserve its product IDs and approvals.
+  for(const match of matchers){
+    for(const vacant of slots.values()){
+      if(assigned.has(vacant.id))continue;
+      for(const donor of slots.values()){
+        if(donor.category!==vacant.category)continue;
+        const returning=available.get(donor.id);
+        const occupant=assigned.get(donor.id)?.product;
+        if(!returning||used.has(donor.id)||!occupant||slots.has(occupant.id))continue;
+        if(!match(vacant,occupant))continue;
+        take(donor,returning);
+        take(vacant,available.get(occupant.id));
+        break;
+      }
+    }
+  }
   const products=[...assigned.values()].sort((a,b)=>a.rank-b.rank).map(x=>x.product);
   if(products.length<200||products.length>300)throw Error('selection_unavailable');
   const missingByCategory={};
