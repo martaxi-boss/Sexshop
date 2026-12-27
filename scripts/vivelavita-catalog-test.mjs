@@ -122,6 +122,21 @@ assert.equal(catalogHealth(cannotMove).missingByCategory.aneis,1);
 assert.equal(cannotMove.products.find(p=>p.id===extra.id).selectionSlot,donor.id);
 const full=normalizeVivelavita(state([],[extra]),new Date(),dayOne);
 assert.deepEqual(full.products.map(p=>[p.id,p.selectionSlot]),dayOne.products.map(p=>[p.id,p.selectionSlot]));
+// The production observer emits only aggregate counts, never product data;
+ // metrics reuse the same normalized feed and do not enter the public catalogue.
+const receipt=(feed,prior)=>{
+  let seen;
+  const snapshot=normalizeVivelavita(feed,new Date(),prior,r=>{seen=r;});
+  assert.ok(seen);
+  assert.ok(!('allocation' in snapshot)&&!('eligibleShortfallByCategory' in snapshot));
+  return seen;
+};
+const clear={filledByReturningOriginal:0,eligibleShortfallByCategory:{},unfilledDespiteSupplyByCategory:{}};
+assert.deepEqual(receipt(state([],[extra]),dayOne),clear);
+assert.deepEqual(receipt(state([vacant.id],[extra]),dayOne),{...clear,filledByReturningOriginal:1});
+assert.deepEqual(receipt(state([donor.id,vacant.id],[extra]),dayOne),{...clear,eligibleShortfallByCategory:{casais:1}});
+assert.deepEqual(receipt(state([other.id],[extra]),dayOne),{...clear,eligibleShortfallByCategory:{aneis:1}});
+console.log('VIVELAVITA_PRIVATE_ALLOCATION_RECEIPT=PASS');
 console.log('VIVELAVITA_RETURNED_ORIGINAL_VACANCY=PASS');
 console.log('VIVELAVITA_ELIGIBILITY_HOLDS=PASS');
 const schedule=(await import('node:fs/promises')).readFile;

@@ -34,7 +34,7 @@ function subtype(category,path){
 
 // Preserve valid previous slot assignments. A returned original need not displace
 // a still-available replacement, avoiding unnecessary daily changes/translations.
-export function normalizeVivelavita(rows,now=new Date(),previous=null){
+export function normalizeVivelavita(rows,now=new Date(),previous=null,observeAllocation=null){
   if(rows.length<300||rows.length>2000)throw Error('feed_size');
   if(required.some(key=>!(key in rows[0])))throw Error('feed_columns');
   const ids=new Set(),available=new Map();
@@ -99,6 +99,7 @@ export function normalizeVivelavita(rows,now=new Date(),previous=null){
       if(candidate)take(slot,candidate);
     }
   }
+  const filledBeforeReassignment=assigned.size;
   // All directly usable candidates have been tried. A returned original can
   // fill its own place and release its current replacement for an empty place
   // of the same approved category. Never displace a product to create a gap.
@@ -122,6 +123,26 @@ export function normalizeVivelavita(rows,now=new Date(),previous=null){
   if(products.length<200||products.length>300)throw Error('selection_unavailable');
   const missingByCategory={};
   for(const slot of slots.values())if(!assigned.has(slot.id))missingByCategory[slot.category]=(missingByCategory[slot.category]??0)+1;
+  // Operational receipt only; never attach supplier inventory to the public
+  // catalogue. Compare unused slots with the maximum number of distinct IDs
+  // eligible after the normal stock, hold, content and category checks.
+  if(observeAllocation){
+    const required=new Map(),eligible=new Map();
+    for(const slot of slots.values())required.set(slot.category,(required.get(slot.category)??0)+1);
+    for(const {product} of available.values()){
+      const category=product.categories[0];
+      eligible.set(category,(eligible.get(category)??0)+1);
+    }
+    const eligibleShortfallByCategory={},unfilledDespiteSupplyByCategory={};
+    for(const [category,quota] of required){
+      const shortfall=Math.max(0,quota-(eligible.get(category)??0));
+      if(shortfall)eligibleShortfallByCategory[category]=shortfall;
+      const allocGap=(missingByCategory[category]??0)-shortfall;
+      if(allocGap>0)unfilledDespiteSupplyByCategory[category]=allocGap;
+    }
+    observeAllocation({filledByReturningOriginal:assigned.size-filledBeforeReassignment,
+      eligibleShortfallByCategory,unfilledDespiteSupplyByCategory});
+  }
   return {version:1,merchantId:'vivelavita',feedId:'pt-top2000',updatedAt:now.toISOString(),suppressedPrices:0,
     sourceProducts:rows.length,unreviewedProducts:rows.length-products.length,
     replacementCount:products.filter(p=>p.selectionSlot!==p.id).length,
@@ -139,7 +160,8 @@ export async function syncVivelavita(){
   for await(const chunk of response.body){bytes+=chunk.length;if(bytes>12_000_000)throw Error('feed_too_large');chunks.push(chunk);}
   let previous=null;
   try{previous=JSON.parse(await readFile(out,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
-  const catalog=normalizeVivelavita(parseCsv(Buffer.concat(chunks).toString('utf8')),new Date(),previous);
+  let allocation;
+  const catalog=normalizeVivelavita(parseCsv(Buffer.concat(chunks).toString('utf8')),new Date(),previous,r=>{allocation=r;});
   catalogHealth(catalog);
   await mkdir(dirname(out),{recursive:true});
   const temp=out+'.tmp-'+randomUUID();
@@ -153,6 +175,6 @@ export async function syncVivelavita(){
     if(handle)await handle.close();
     await unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e;});
   }
-  console.log(JSON.stringify({status:'updated',products:catalog.products.length,sourceProducts:catalog.sourceProducts,replacementCount:catalog.replacementCount,missingSlots:catalog.missingSlots,missingByCategory:catalog.missingByCategory,added:catalog.products.filter(p=>!previous?.products.some(x=>x.id===p.id)).length,removed:previous?.products.filter(p=>!catalog.products.some(x=>x.id===p.id)).length??0,updatedAt:catalog.updatedAt}));
+  console.log(JSON.stringify({status:'updated',products:catalog.products.length,sourceProducts:catalog.sourceProducts,replacementCount:catalog.replacementCount,missingSlots:catalog.missingSlots,missingByCategory:catalog.missingByCategory,allocation,added:catalog.products.filter(p=>!previous?.products.some(x=>x.id===p.id)).length,removed:previous?.products.filter(p=>!catalog.products.some(x=>x.id===p.id)).length??0,updatedAt:catalog.updatedAt}));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)syncVivelavita().catch(()=>{console.error('VIVELAVITA_SYNC_FAILED: previous catalog preserved; inspect private feed configuration.');process.exitCode=1;});
