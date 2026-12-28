@@ -140,8 +140,23 @@ export function normalizeVivelavita(rows,now=new Date(),previous=null,observeAll
       const allocGap=(missingByCategory[category]??0)-shortfall;
       if(allocGap>0)unfilledDespiteSupplyByCategory[category]=allocGap;
     }
+    // Explain the original assigned to each remaining vacancy, not why a
+    // supplier stopped selling it. Absence from the top feed is not a delisting.
+    // Use this same response, never an out-of-cycle feed or product lookup.
+    const vacantOriginalsByCategory={};
+    if(products.length<slots.size){
+      const byId=new Map(rows.map(row=>[row.id,row]));
+      for(const slot of slots.values()){
+        if(assigned.has(slot.id))continue;
+        const row=byId.get(slot.id);
+        const reason=!row?'notInThisFeed':row.availability!=='in stock'?'outOfStock':
+          productOnHold(row.id,clean(row.description))?'onHold':'eligibleNotAllocated';
+        const tally=vacantOriginalsByCategory[slot.category]??={};
+        tally[reason]=(tally[reason]??0)+1;
+      }
+    }
     observeAllocation({filledByReturningOriginal:assigned.size-filledBeforeReassignment,
-      eligibleShortfallByCategory,unfilledDespiteSupplyByCategory});
+      eligibleShortfallByCategory,unfilledDespiteSupplyByCategory,vacantOriginalsByCategory});
   }
   return {version:1,merchantId:'vivelavita',feedId:'pt-top2000',updatedAt:now.toISOString(),suppressedPrices:0,
     sourceProducts:rows.length,unreviewedProducts:rows.length-products.length,

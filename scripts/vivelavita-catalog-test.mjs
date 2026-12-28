@@ -131,11 +131,22 @@ const receipt=(feed,prior)=>{
   assert.ok(!('allocation' in snapshot)&&!('eligibleShortfallByCategory' in snapshot));
   return seen;
 };
-const clear={filledByReturningOriginal:0,eligibleShortfallByCategory:{},unfilledDespiteSupplyByCategory:{}};
+const clear={filledByReturningOriginal:0,eligibleShortfallByCategory:{},unfilledDespiteSupplyByCategory:{},vacantOriginalsByCategory:{}};
 assert.deepEqual(receipt(state([],[extra]),dayOne),clear);
 assert.deepEqual(receipt(state([vacant.id],[extra]),dayOne),{...clear,filledByReturningOriginal:1});
-assert.deepEqual(receipt(state([donor.id,vacant.id],[extra]),dayOne),{...clear,eligibleShortfallByCategory:{casais:1}});
-assert.deepEqual(receipt(state([other.id],[extra]),dayOne),{...clear,eligibleShortfallByCategory:{aneis:1}});
+assert.deepEqual(receipt(state([donor.id,vacant.id],[extra]),dayOne),{...clear,eligibleShortfallByCategory:{casais:1},vacantOriginalsByCategory:{casais:{outOfStock:1}}});
+assert.deepEqual(receipt(state([other.id],[extra]),dayOne),{...clear,eligibleShortfallByCategory:{aneis:1},vacantOriginalsByCategory:{aneis:{outOfStock:1}}});
+const absent=state([donor.id],[extra]).filter(r=>r.id!==vacant.id);
+const onHold=state([donor.id],[extra]).map(r=>r.id===vacant.id?{...r,description:warning}:r);
+for(const [feed,reason] of [[absent,'notInThisFeed'],[onHold,'onHold']]){
+  const r=receipt(feed,dayOne);
+  assert.deepEqual(r,{...clear,eligibleShortfallByCategory:{casais:1},vacantOriginalsByCategory:{casais:{[reason]:1}}});
+  assert.ok(!JSON.stringify(r).includes(vacant.id));
+}
+let hidden;
+const noLeak=normalizeVivelavita(onHold,new Date(),dayOne,r=>{hidden=r;});
+assert.ok(hidden&&!('vacantOriginalsByCategory' in noLeak));
+assert.deepEqual(noLeak.products.map(p=>p.id),normalizeVivelavita(onHold,new Date(),dayOne).products.map(p=>p.id));
 console.log('VIVELAVITA_PRIVATE_ALLOCATION_RECEIPT=PASS');
 console.log('VIVELAVITA_RETURNED_ORIGINAL_VACANCY=PASS');
 console.log('VIVELAVITA_ELIGIBILITY_HOLDS=PASS');
