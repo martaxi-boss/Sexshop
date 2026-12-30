@@ -23,9 +23,16 @@ export function productOnHold(id,description){
   return ban.test(text);
 }
 
+// Two reviewed supplier branches within the existing couples games niche.
+// Exact paths only. Neither siblings nor descendants inherit this mapping.
+const coupleGamePaths=new Set([
+  'Casais > Para aquecer o ambiente > Jogos Eróticos',
+  'Casais > Para aquecer o ambiente > Jogos Eróticos > Jogos de Desafio e Teste'
+]);
 // Do not guess categories for new supplier paths or ambiguous source paths.
 export function approvedCategory(path){
   const mapped=paths.get(path);
+  if(!mapped&&coupleGamePaths.has(path))return 'casais';
   return mapped?.size===1?[...mapped][0]:undefined;
 }
 export function slotForProduct(p){
