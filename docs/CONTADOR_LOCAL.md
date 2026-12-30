@@ -20,8 +20,10 @@ cookies, pixels externos ou dependências Python adicionais.
   valida nginx -t e repõe a configuração se a validação/reload falhar. É idempotente.
 - Os próximos deploys da configuração devem preservar a diretiva
   access_log /var/log/nginx/sevelora.access.log combined;
-  O instalador volta a verificá-la em cada atualização agendada.
+  A instalação ocorre após publicação validada ou operação manual. A tarefa horária verifica a configuração instalada sem reinstalar o contador.
 
 Validação: python3 -m unittest discover -s tests -p test_sevelora_metrics.py -v
 
-Para indexação e sitemaps, consultar `seo-idiomas-portugal.md` e a evidência atual no `BOOTSTRAP.md`. Não usar o contador Nginx como prova de indexação.
+Para indexação e sitemaps, consultar `seo-idiomas-portugal.md` e os controlos no `BOOTSTRAP.md`. Não usar o contador Nginx como prova de indexação.
+
+O contador inclui o índice e os três guias portugueses. Separa os pedidos de auditoria do Core, os testes de disponibilidade e a navegação marcada com `_sevelora_qa=navigation-v1`. O filtro também abrange a ligação seguinte quando o navegador envia a referência interna marcada. Um teste antigo sem identificador pode continuar indistinguível de uma visita. O recálculo só abrange os registos ainda disponíveis.

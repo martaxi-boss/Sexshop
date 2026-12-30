@@ -18,8 +18,9 @@
 - Higiene estrutural: a fonte versionada da Sevelora não deve ser reconstruída por importação do tema demonstrativo. Usar scripts/assemble-sevelora.sh para sincronizar o overlay local; conservar LICENSE.upstream e apenas componentes efetivamente usados. A CI verifica a ausência de resíduos e o espelho. Atualizações de dependências exigem lockfile coerente e auditoria, sem aprovar automaticamente vulnerabilidades.
 - Evidência histórica fica no histórico Git e nos relatórios selecionados; não misturar resultados desatualizados com regras operacionais. Não apagar evidência de falhas em investigação, nem eliminar a versão de recuperação.
 
-## Evidência e política de tradução — 14/12/2026
-- Produção PT em 47432e448c1cb6916303cdda7653cafd16fed8c8, [deploy](https://github.com/martaxi-boss/VPS/actions/runs/49385160423), [saúde](https://github.com/martaxi-boss/VPS/actions/runs/49385535601). 300 produtos, 9 categorias, 336 URLs, temporizador 00h00 Europe/Lisbon. Preservar scripts de sincronização da main, seleção, proxy e roteamento atual.
-- Google LanguageApp externo autenticado; [2.400 campos candidatos](https://github.com/martaxi-boss/VPS/actions/runs/49413918058) guardados apenas na área privada da VPS. [Auditoria real](https://github.com/martaxi-boss/VPS/actions/runs/49419485935) sinalizou 420 pares de 1.200 para revisão estrutural; sem aprovação semântica.
-- Adaptador universal Core-sites c0c60bd0c2c885d78dc5ced8523551331b8c1723, perfil local traduz apenas name/description. Leitor só aceita overlay aprovado, com identidade, perfil, revisão, hashes e validações do Core; fallback real PT quando faltar texto válido. Nenhum modelo, swap, API no pedido HTTP, dados comerciais ou segredos no repositório.
-- Históricos de modelos anteriores ficam no Git e evidência privada; não manter executores abandonados no código ativo. Integrar atualização autónoma Google em infraestrutura após validação e aprovação. Proteger o catálogo PT e a versão de recuperação. Não publicar a branch só por CI verde.
+## Verificação da operação
+
+- A versão ativa deve coincidir com o SHA aprovado da main. Comparar a ligação current com a main do site e confirmar uma versão anterior recuperável. Os identificadores de publicações anteriores ficam no histórico.
+- Confirmar o registo da execução real das 00h00, a data do catálogo, as vagas por categoria, a validade dos textos por idioma e a paridade XML/TXT. Uma execução manual não comprova o ciclo agendado.
+- Seguir [localização](docs/catalogue-localization.md) e [SEO](docs/seo-idiomas-portugal.md). Consultar a última execução de cada controlo no [repositório de infraestrutura](https://github.com/martaxi-boss/VPS/actions).
+- A credencial do fornecedor já está instalada na área privada da VPS. A instalação inicial está encerrada. Uma rotação requer um procedimento próprio e nunca deve enviar material de acesso para o repositório.

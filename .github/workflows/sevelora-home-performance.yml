@@ -9,6 +9,8 @@ on:
       - 'apps/ecommerce-shop-demo/src/lib/sevelora-seo.ts'
       - 'apps/ecommerce-shop-demo/src/components/sevelora-product-card.tsx'
       - 'scripts/home-performance.mjs'
+      - 'scripts/sevelora_metrics.py'
+      - 'tests/test_sevelora_metrics.py'
       - '.github/workflows/sevelora-home-performance.yml'
 permissions:
   contents: read

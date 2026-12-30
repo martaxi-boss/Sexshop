@@ -26,7 +26,7 @@ COMBINED = re.compile(
     r'"(?P<referer>[^"]{0,2048})" "(?P<agent>[^"]{0,4096})"(?: .*)?$'
 )
 BOT = re.compile(r"bot|crawl|spider|slurp|headless|playwright|puppeteer|curl|wget|python|httpclient|go-http|scanner|monitor|uptime|facebookexternalhit|preview|lighthouse|pagespeed|bytespider", re.I)
-PUBLIC = re.compile(r"/|/catalogo/?|/categoria/[^/]+/?|/produto/[^/]+/?|/guias/?|/sobre/?|/afiliacao/?")
+PUBLIC = re.compile(r"/|/catalogo/?|/categoria/[^/]+/?|/produto/[^/]+/?|/guias(?:/(?:primeira-compra|materiais|privacidade))?/?|/sobre/?|/afiliacao/?")
 LOCALE = re.compile(r"^/(pt|es|fr|de|en)(/.*)$")
 CATEGORIES = frozenset(("estimuladores","anal","masturbadores","aneis","casais","bem-estar","massagem","feromonas","lingerie"))
 FIELDS = ("page_requests", "client_route_requests", "google", "meta", "other_search",
@@ -182,7 +182,13 @@ def summarize(directory, *, now=None, recording_started=None):
                         totals[key] += 1
                     else:
                         previous_totals[key] += 1
-                if data["agent"].startswith("SeveloraMetricsCheck/"):
+                # Marked synthetic navigation includes native Safari and its first
+                # same-site navigation. Never classify arbitrary external referrers as QA.
+                if (data["agent"].startswith(("SeveloraMetricsCheck/", "SEO-Growth-Core/",
+                                              "Sevelora-completeness/"))
+                        or query.get("_sevelora_qa") == ["navigation-v1"]
+                        or (host in {DOMAIN, "www." + DOMAIN} and referer.scheme == "https"
+                            and parse_qs(referer.query).get("_sevelora_qa") == ["navigation-v1"])):
                     add("qa_requests")
                     continue
                 if BOT.search(data["agent"]):
@@ -191,6 +197,8 @@ def summarize(directory, *, now=None, recording_started=None):
                 locale_match = LOCALE.fullmatch(parsed.path)
                 locale = locale_match[1] if locale_match else "adaptive"
                 path = locale_match[2] if locale_match else parsed.path
+                if locale_match and path.startswith("/guias"):
+                    continue
                 if locale_match and path == "/inicio":
                     path = "/"
                 if parts[0] != "GET" or data["status"] not in {"200", "304"} or not PUBLIC.fullmatch(path):

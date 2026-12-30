@@ -14,5 +14,6 @@ Montra editorial de afiliação em português de Portugal. Produção: https://s
 ## Produção
 GitHub Actions valida main e publica uma release por SHA na VPS, limitada a /srv/projects/Sexshop. O serviço de sincronização ViveLaVita utiliza a credencial privada já instalada e substitui o JSON atomicamente. Não divulgar a credencial, não alterar outros projetos, preservar rollback válido do fornecedor atual. Consultar BOOTSTRAP.md para regras completas.
 
-## Traduções candidatas (sem deploy)
-A integração privada MADLAD utiliza `scripts/madlad-cache.py prepare` para reutilizar traduções e guardar novos candidatos; `promote` exige manifesto editorial completo e separado. Não executar o modelo no website. Ver `docs/catalogue-localization.md`; não instalar a unidade antes de validação de capacidade e qualidade.
+## Tradução incremental
+
+Após a atualização diária, a Sevelora reutiliza os textos aprovados que continuam válidos. Só as traduções em falta ou invalidadas passam pela preparação e revisão privada. Ver [localização do catálogo](docs/catalogue-localization.md), [SEO e idiomas](docs/seo-idiomas-portugal.md) e [contador local](docs/CONTADOR_LOCAL.md).

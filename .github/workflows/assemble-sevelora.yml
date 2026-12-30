@@ -73,8 +73,8 @@ jobs:
           test "$ready" = 1
           node scripts/smoke.mjs
 
-  retire-integrated-locale-branch:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  retire-integrated-release-branch:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'martaxi-boss'
     needs: test-and-build
     runs-on: ubuntu-24.04
     permissions:
@@ -89,13 +89,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for branch in fix/couples-games-exact-paths fix/reuse-eligible-original-for-vacancy feat/seo-explicit-locales; do
-          head=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
-          if test -z "$head"; then continue; fi
-          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&head=martaxi-boss:$branch&per_page=100" | jq -e --arg head "$head" '[.[] | select(.merged_at != null and .head.sha == $head and .base.ref == "main")] | length == 1' >/dev/null
-          git fetch origin "refs/heads/$branch"
-          git merge-base --is-ancestor "$head" HEAD
-          git push --force-with-lease="refs/heads/$branch:$head" origin ":refs/heads/$branch"
+          repo="repos/$GITHUB_REPOSITORY"
+          row=$(gh api "$repo/commits/$GITHUB_SHA/pulls" | jq -c --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+            [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
+              .head.repo.full_name == $repo and (.head.ref | test("^(fix|feat|chore)/sevelora-[a-z0-9-]+$")))]
+            | if length == 1 then .[0] else empty end')
+          if test -z "$row"; then exit 0; fi
+          branch=$(jq -er .head.ref <<< "$row")
+          head=$(jq -er .head.sha <<< "$row")
+          pr=$(jq -er .number <<< "$row")
+          [[ "$head" =~ ^[0-9a-f]{40}$ && "$pr" =~ ^[0-9]+$ ]]
+          ref="refs/heads/$branch"
+          test "$(git ls-remote origin "$ref" | cut -f1)" = "$head" || exit 0
+          test "$(git ls-remote origin "refs/pull/$pr/head" | cut -f1)" = "$head"
+          git merge-base --is-ancestor "$head" "$GITHUB_SHA"
+          test "$(git rev-parse "$GITHUB_SHA^2")" = "$head"
+          gh api "$repo/pulls?state=open&base=$branch" | jq -e 'length==0' >/dev/null || exit 0
+          gh api "$repo/pulls?state=open&head=martaxi-boss:$branch" | jq -e 'length==0' >/dev/null || exit 0
+          git push --force-with-lease="$ref:$head" origin ":$ref"
           echo SEVELORA_SOURCE_RELEASE_REF_RETIRED=PASS
-          done
