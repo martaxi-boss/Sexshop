@@ -49,11 +49,12 @@ try{
  let ready=false;for(let i=0;i<60;i++){try{if((await fetch(base+"/robots.txt")).ok){ready=true;break}}catch{}await delay(250)}
  assert.ok(ready,logs);
  for(const [country,lang] of [["PT","pt-PT"],["ES","es"],["FR","fr"],["DE","de"],["GB","en"],["BR","en"],["ZZ","en"]]){
-  await page("/",country,lang,"/");
-  const catalog=await page("/catalogo",country,lang,"/catalogo");
+  const route="/"+(lang==="pt-PT"?"pt":lang);
+  await page("/",country,lang,route+"/inicio");
+  const catalog=await page("/catalogo",country,lang,route+"/catalogo");
   const p=data.products[0],expected=textFor(p,lang);
   assert.ok(catalog.includes(expected.name),"localized catalogue "+lang);
-  const detail=await page("/produto/"+p.id,country,lang,"/produto/"+p.id);
+  const detail=await page("/produto/"+p.id,country,lang,route+"/produto/"+p.id);
   assert.ok(detail.includes('<h1 lang="'+lang+'">'+expected.name+'</h1>'),"localized product title "+lang);
   assert.ok(detail.includes('<p lang="'+lang+'">'+expected.description+'</p>'),"localized description "+lang);
   assert.ok(detail.includes(p.affiliateUrl.replaceAll("&","&amp;")),"unchanged merchant URL "+lang);
@@ -64,7 +65,7 @@ try{
   assert.equal(item.description,expected.description);
   for(const key of ["affiliateUrl","image","price","currency","inStock","brand","categories","subcategories"])assert.deepEqual(item[key],p[key],key+" untouched");
   const q=encodeURIComponent(expected.name);
-  const filtered=await page("/catalogo?q="+q,country,lang,"/catalogo");
+  const filtered=await page("/catalogo?q="+q,country,lang,route+"/catalogo");
   assert.ok(filtered.includes(expected.name),"localized server search "+lang);
  }
  const localeRows=[["pt","pt-PT","pt-PT"],["es","es","es-ES"],["fr","fr","fr"],["de","de","de"],["en","en","en"]];
@@ -76,7 +77,7 @@ try{
    if(code&&href){assert.ok(!Object.hasOwn(found,code),"Duplicate alternate "+code);found[code]=new URL(href.replaceAll("&amp;","&")).href;}
   }
   const expected=Object.fromEntries(allowed.map(([prefix,,code])=>[code,new URL(origin+"/"+prefix+(path==="/" ? "/inicio":path)).href]));
-  expected["x-default"]=new URL(origin+path).href;
+  expected["x-default"]=expected["pt-PT"];
   assert.deepEqual(found,expected,"Reciprocal language cluster "+path);
  }
  async function sitemapUrls(){
@@ -89,8 +90,16 @@ try{
  }
  const firstId=data.products[0].id,firstPath="/produto/"+firstId;
  const allUrls=await sitemapUrls();
+ assert.ok(!allUrls.has(origin+firstPath)&&!allUrls.has(origin+"/catalogo"));
+ const hub=await page("/guias","DE","pt-PT","/guias");
+ for(const slug of ["primeira-compra","materiais","privacidade"]){
+  const path="/guias/"+slug;
+  assert.ok(hub.includes('href="'+path+'"')&&allUrls.has(origin+path));
+  const html=await page(path,"DE","pt-PT",path);
+  assert.ok(html.includes('"@type":"Article"')&&html.includes('href="/pt/categoria/'));
+ }
  const categoryCount=new Set(data.products.flatMap(p=>p.categories)).size;
- assert.equal(allUrls.size,data.products.length+5+categoryCount+5*(4+categoryCount)+5*data.products.length,"Full approved language sitemap");
+ assert.equal(allUrls.size,4+5*(4+categoryCount)+5*data.products.length,"Full approved language sitemap");
  for(const [prefix,lang] of localeRows){
   const path="/"+prefix+"/inicio";
   const home=await page(path,"DE",lang,path);
@@ -102,6 +111,9 @@ try{
   const detail=firstPath;
   const product=await page("/"+prefix+detail,"PT",lang,"/"+prefix+detail);
   alternates(product,detail);
+  const related=product.split('class="shell buying-notes"')[1]?.split("</section>")[0]??"";
+  const links=[...related.matchAll(/href="([^"]+)"/g)].map(m=>m[1]).filter(h=>h.includes("/produto/"));
+  assert.ok(links.length>0&&links.length<=3&&links.every(h=>h.startsWith("/"+prefix+"/produto/")&&h!=="/"+prefix+detail&&allUrls.has(origin+h)));
   assert.ok(product.includes('<h1 lang="'+lang+'">'+textFor(data.products[0],lang).name+'</h1>'),"explicit product language");
   assert.ok(product.includes('"url":"'+origin+"/"+prefix+detail+'"'),"Product structured data must identify its canonical language URL");
   const category=data.products[0].categories[0];
@@ -118,7 +130,7 @@ try{
   assert.ok(!allUrls.has(origin+"/"+prefix+"/guias"));
   for(const p of data.products)assert.ok(allUrls.has(origin+"/"+prefix+"/produto/"+p.id),"Missing approved product URL");
  }
- alternates(await page(firstPath,"DE","de",firstPath),firstPath);
+ alternates(await page(firstPath,"DE","de","/de"+firstPath),firstPath);
  console.log("INTERNATIONAL_APPROVED_SITEMAP=PASS urls="+allUrls.size);
  // Indexed Portuguese and Spanish landing pages must not share an identical title.
  const expectedTitles=[
@@ -167,7 +179,8 @@ try{
   assert.ok(invalid.includes('<h1 lang="pt-PT">'+first.name+'</h1>'));
  }
  alternates(await page("/pt"+firstPath,"DE","pt-PT","/pt"+firstPath),firstPath,localeRows.filter(x=>x[0]==="pt"));
- alternates(await page(firstPath,"DE","de",firstPath),firstPath,localeRows.filter(x=>x[0]==="pt"));
+ const adaptiveFallback=await page(firstPath,"DE","de","/pt"+firstPath,true);
+ assert.ok(!/hreflang="/i.test(adaptiveFallback));
  console.log("INTERNATIONAL_STALE_TRANSLATION_EXCLUSION=PASS");
  await writeFile(overlayPath,JSON.stringify({...overlay,mode:"google-languageapp-candidates-v1",production_authorized:false}));
  const staged=await (await fetch(base+"/api/catalogo?lang=fr")).json();

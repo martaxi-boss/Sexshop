@@ -30,7 +30,8 @@ for (const [path,needle] of routes) {
   const robotsMeta=html.match(/name="robots" content="([^"]+)"/)?.[1]??"";
   assert.ok(robotsMeta,"Missing robots metadata: "+path);
   assert.equal(/noindex/i.test(robotsMeta),!launch,"Unexpected indexing policy: "+path);
-  assert.ok(html.includes('href="'+siteUrl+(path==="/"?"/":path)+'"') || (path==="/"&&html.includes('href="'+siteUrl+'"')),"Missing production canonical: "+path);
+  const target=path==="/"?"/pt/inicio":path==="/guias"?path:"/pt"+path;
+  assert.ok(html.includes('rel="canonical" href="'+siteUrl+target+'"'),"Missing production canonical: "+path);
   if(path==="/"){
     for(const snippet of ["NA NOSSA MONTRA","retail-showcase","retail-trust"]){
       assert.ok(!html.includes(snippet),"Crossed-out homepage module remains: "+snippet);
@@ -76,7 +77,7 @@ if(launch){
  assert.ok(robots.includes(siteUrl+"/sitemap-search.xml"),"Missing accepted production sitemap declaration");
  assert.ok(!robots.includes("Sitemap: "+siteUrl+"/sitemap.xml"),"Retired sitemap declaration remains");
  const xml=await (await fetch(base+"/sitemap.xml")).text();
- assert.ok(xml.includes(siteUrl+"/catalogo"),"Sitemap lacks canonical routes");
+ assert.ok(xml.includes(siteUrl+"/pt/catalogo"),"Sitemap lacks canonical routes");
  assert.ok(!xml.includes("duckdns.org"),"Staging domain in production sitemap");
  assert.ok(!xml.includes("/categoria/bdsm"),"Retired BDSM category remains in sitemap");
  const textMap=await fetch(base+"/sitemap.txt");

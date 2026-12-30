@@ -722,3 +722,11 @@ body,main{background:var(--sevelora-bg);color:var(--sevelora-ink)}
 
 /* Native, accessible search reset; no dependence on Safari's search-field clear event. */
 .catalog-clear-search{flex:none;min-height:44px;padding:8px 12px;border:1px solid #a36c88;border-radius:6px;background:#2a0c20;color:#fff0f6;cursor:pointer;font:inherit;font-size:12px}.catalog-clear-search:focus-visible{outline:2px solid #ffb9d8;outline-offset:3px}.searchbox:focus-within{outline:2px solid #ffb9d8;outline-offset:2px}@media(max-width:700px){.catalog-toolbar{flex-wrap:wrap}.catalog-clear-search{min-height:40px}}
+.buying-notes{padding-block:24px 48px;line-height:1.6;color:#f9dbe8;overflow-wrap:anywhere}
+.buying-notes h2{color:#fff0f6;font:400 clamp(26px,3vw,38px)/1.15 var(--serif)}
+.buying-notes p{max-width:76ch;margin-block:16px}
+.buying-notes ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin-block:20px}
+.buying-notes li a{display:flex;flex-direction:column;gap:8px;height:100%;padding:20px;border:1px solid #925875;border-radius:12px;background:#301624}
+.buying-notes li a:is(:hover,:focus-visible){border-color:#ffacd0;text-decoration:underline}
+.buying-notes li span{color:#efcadd;font-size:.92rem}
+.buying-notes li span:last-child{margin-top:auto;color:#ffacd0}

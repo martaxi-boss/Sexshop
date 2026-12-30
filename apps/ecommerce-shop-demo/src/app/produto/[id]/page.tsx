@@ -1,3 +1,4 @@
+import Compare from "@/components/sevelora-compare";
 import {localeContext} from "@/lib/sevelora-locale-server";
 import {translate,localizedHref,localeAlternates} from "@/lib/sevelora-locale";
 import type {Metadata} from "next";
@@ -33,5 +34,5 @@ export default async function ProductPage({params}:{params:Promise<{id:string}>}
  {cats.length>0&&<nav className="detail-category-links" aria-label={tr("Categoria principal deste produto")}><strong>{tr("Categoria:")}</strong>{cats.map(c=><a key={c.slug} href={href("/categoria/"+c.slug)}>{tr(c.name)} ↗</a>)}</nav>}
  {p.inStock&&<p><a className="button button-dark" href={p.affiliateUrl} rel="sponsored nofollow noopener">{tr("VER NA ")}{partner.toLocaleUpperCase('pt-PT')} ↗</a></p>}
  <p>{tr("Compra e pagamento realizados na loja parceira. Confirma o preço final, envio para Portugal, portes, especificações e condições de devolução antes de comprar.")}</p><a href={href("/afiliacao")} className="text-link">{tr("Informação de afiliação ↗")}</a>
- </div></section></>;
+ </div></section><Compare item={p} products={catalog.products} ctx={ctx}/></>;
 }

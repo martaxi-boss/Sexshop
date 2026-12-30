@@ -29,19 +29,19 @@ export function explicitRoute(path:string):{path:string;prefix:string;language:L
 export function resolveLocale(path:string,country:string|null,enabled:boolean):LocaleContext{
  const explicit=explicitRoute(path);
  if(explicit)return {language:explicit.language,prefix:explicit.prefix,geo:enabled};
- if(enabled&&publicDocument(path)&&path!=="/categoria/vitalidade-sexual")
+ if(enabled&&publicDocument(path)&&path!=="/guias"&&path!=="/categoria/vitalidade-sexual")
     return {language:countryLanguage(country),prefix:"",geo:true};
  return {language:"pt-PT",prefix:"",geo:enabled};
 }
 export function localizedHref(prefix:string,path:string):string{
  if(!Object.hasOwn(byPrefix,prefix)||!path.startsWith("/")||path.startsWith("//"))return path;
  const pathname=path.split("?")[0]??"";
- if(pathname==="/categoria/vitalidade-sexual"||!publicDocument(pathname))return path;
+ if(pathname==="/guias"||pathname==="/categoria/vitalidade-sexual"||!publicDocument(pathname))return path;
  return "/"+prefix+(pathname==="/"?"/inicio"+path.slice(1):path);
 }
 // Explicit, stable language versions are indexed only for translated
-// editorial pages and current approved product text. Keep legacy adaptive
-// routes as the existing x-default entry points, not another language code.
+// editorial pages and current approved product text. Adaptive routes point to the
+// explicit language they serve. Portuguese is also the default destination.
 export function seoProductPath(path:string):boolean{
  return /^\/produto\/[0-9]+(?:-[0-9]+)?$/.test(path.split("?")[0]??"");
 }
@@ -56,16 +56,17 @@ export function seoLanguages(path:string,approvedProductLanguages:readonly Langu
 }
 export function localeAlternates(ctx:LocaleContext,path:string,approvedProductLanguages:readonly Language[]=[]){
  const eligible=seoLanguages(path,approvedProductLanguages);
- const indexed=!ctx.prefix||eligible.includes(ctx.language);
- const canonical=indexed?localizedHref(ctx.prefix,path):
+ const indexed=eligible.includes(ctx.language);
+ const prefix=ctx.prefix||(ctx.language==="pt-PT"?"pt":ctx.language);
+ const canonical=indexed?localizedHref(prefix,path):
   seoProductPath(path)&&eligible.includes("pt-PT")?localizedHref("pt",path):path;
  return {canonical,...(eligible.length&&indexed?{languages:{
   ...Object.fromEntries(localeRoutes.filter(x=>eligible.includes(x.language)).map(x=>[x.hreflang,localizedHref(x.prefix,path)])),
-  "x-default":path
+  "x-default":localizedHref("pt",path)
  }}:{})};
 }
 export function explicitNoindex(ctx:LocaleContext,path:string,approvedProductLanguages:readonly Language[]=[]):boolean{
- return !!ctx.prefix&&!seoLanguages(path,approvedProductLanguages).includes(ctx.language);
+ return (!!ctx.prefix||seoProductPath(path))&&!seoLanguages(path,approvedProductLanguages).includes(ctx.language);
 }
 export function translate(language:Language,text:string):string{
  return language==="pt-PT"?text:messages.get(text)?.[language]??text;
