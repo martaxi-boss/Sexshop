@@ -96,6 +96,22 @@ try{
       results[name].push(result);console.log("HOME_BENCHMARK="+JSON.stringify({name,round:round+1,...result}));
     }
   }
+  // Test actual link text, mobile labels and footer affordances on the
+  // same isolated build. The fixture never contacts the partner.
+  const catalogReport=join(out,"candidate-catalog.json");
+  await exec(lighthouse,[urls.candidate+"/pt/catalogo","--quiet","--only-categories=accessibility",
+    "--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage","--output=json","--output-path="+catalogReport],
+    {timeout:180000,maxBuffer:2_000_000});
+  for(const name of ["candidate-1.json","candidate-2.json","candidate-3.json","candidate-catalog.json"]){
+    const r=JSON.parse(await readFile(join(out,name),"utf8"));
+    assert.ok(!r.runtimeError&&r.categories.accessibility.score!=null,"Missing accessibility report");
+    const problems=r.categories.accessibility.auditRefs.map(({id})=>r.audits[id]).filter(a=>a.score===0);
+    console.log("ACCESSIBILITY_RESULT="+JSON.stringify({name,score:r.categories.accessibility.score,
+      problems:problems.map(a=>({id:a.id,count:a.details?.items?.length,selector:a.details?.items?.[0]?.node?.selector}))}));
+    for(const id of ["label-content-name-mismatch","link-in-text-block"]){
+      assert.ok(r.audits[id]?.score===1||r.audits[id]?.scoreDisplayMode==="notApplicable",name+" "+id);
+    }
+  }
   function median(rows,key){const v=rows.map(r=>r[key]).filter(Number.isFinite).sort((a,b)=>a-b);return v.length===3?v[1]:null}
   const keys=Object.keys(results.baseline[0]),summary={};
   for(const name of Object.keys(results))summary[name]=Object.fromEntries(keys.map(k=>[k,median(results[name],k)]));
