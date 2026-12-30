@@ -157,3 +157,25 @@ assert.ok(timer.includes('OnCalendar=*-*-* 00:00:00 Europe/Lisbon'));
 assert.ok(timer.includes('Persistent=true'));
 console.log('VIVELAVITA_DAILY_REPLACEMENT=PASS');
 console.log('VIVELAVITA_CATALOG_TEST=PASS');
+// Reviewed matches may fill the last two couples slots, never an adjacent path.
+{
+  const path='Casais > Para aquecer o ambiente > Jogos Eróticos';
+  const holes=new Set(catalog.products.filter(p=>p.categories[0]==='casais').slice(0,2).map(p=>p.id));
+  const kept=rows.filter(r=>!holes.has(r.id));
+  const games=[path,path+' > Jogos de Desafio e Teste'].map((product_type,i)=>({
+    ...synthetic(rows[0],String(99888000+i)),product_type
+  }));
+  const excluded=[path+' > Jogos de sociedade > Jogos para beber',path+' > jogos de posições sexuais',path+' > Outros',path+' > Jogos de Desafio e Teste > Outros',ambiguousPath].map((product_type,i)=>({
+    ...synthetic(rows[0],String(99888100+i)),product_type
+  }));
+  const gap=normalizeVivelavita([...kept,...excluded],new Date(),catalog);
+  assert.deepEqual(gap.missingByCategory,{casais:2});
+  const filled=normalizeVivelavita([...kept,...excluded,...games],new Date(),gap);
+  assert.equal(catalogHealth(filled).products,300);
+  assert.equal(filled.products.filter(p=>p.categories[0]==='casais').length,26);
+  assert.deepEqual(filled.products.slice(0,298),gap.products);
+  assert.ok(filled.products.slice(-2).every(p=>p.subcategories[0]==='jogos-casais'));
+  assert.deepEqual(normalizeVivelavita([...rows,...games],new Date(),filled).products,filled.products);
+  const unavailable=normalizeVivelavita([...kept,...excluded,{...games[0],availability:'out of stock'},{...games[1],description:'Proibida a venda online.'}],new Date(),filled);
+  assert.deepEqual(unavailable.missingByCategory,{casais:2});
+}
