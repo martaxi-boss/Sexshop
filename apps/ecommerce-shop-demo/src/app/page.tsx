@@ -58,7 +58,7 @@ export default async function Home(){
   </div></section>
 
   <section className="shell retail-help" aria-labelledby="help-title">
-    <div><span>{t("COMEÇAR É SIMPLES")}</span><h2 id="help-title">{t("Precisas de uma orientação?")}</h2><p>{t("Consulta os guias de materiais, utilização e compras discretas.")}</p></div>
+    <div><span>{t("COMEÇAR É SIMPLES")}</span><h2 id="help-title">{t("Precisas de uma orientação?")}</h2><p>{ctx.language==="pt-PT"&&available.length>0?<>Consulta a <a className="price-link" href="/guias/primeira-compra#precos">tabela de preços por categoria</a>, compara <a className="price-link" href="/guias/materiais">materiais e formatos</a> e vê o que confirmar para uma <a className="price-link" href="/guias/privacidade">entrega discreta em Portugal</a>.</>:t("Consulta os guias de materiais, utilização e compras discretas.")}</p></div>
     <a className="retail-cta" href={href("/guias")}>{t("Ver guias de compra ↗")}</a>
   </section>
  </>;

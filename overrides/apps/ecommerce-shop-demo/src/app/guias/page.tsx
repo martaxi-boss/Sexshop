@@ -18,6 +18,7 @@ export default async function GuiasPage() {
       <h1>{tr("Descobrir é natural.")}</h1>
       <p className="page-lede">{tr("Encontra critérios para comparar artigos e confirmar as condições da compra antes de seguir para a loja parceira.")}</p>
       {ctx.language!=="pt-PT"&&<p>{tr("Os guias detalhados estão em português. As descrições sem tradução aprovada são apresentadas em português.")}</p>}
+      {ctx.language==="pt-PT"&&<p className="page-lede"><a className="price-link" href="/guias/primeira-compra#precos">Consultar os preços por categoria e a metodologia</a></p>}
       <div className="guides-long" lang="pt-PT">
         {guides.map((guide,i)=><article key={guide.slug} id={guide.slug}>
           <span>GUIA 0{i+1}</span><h2><a href={"/guias/"+guide.slug}>{guide.title}</a></h2>

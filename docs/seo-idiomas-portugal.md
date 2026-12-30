@@ -14,3 +14,11 @@ Calcular a cobertura diretamente a partir da seleção e das traduções aprovad
 Confirmar a leitura dos sitemaps, as páginas indexadas, as impressões e os cliques na propriedade de domínio do Search Console. O Google pode escolher outra canonical dentro de cada grupo. Comparar títulos entre artigos distintos na mesma língua. Uma marca pode conservar o mesmo nome em várias línguas.
 
 Referências do Google sobre [versões localizadas](https://developers.google.com/search/docs/specialty/international/localized-versions) e [páginas adaptativas](https://developers.google.com/search/docs/specialty/international/locale-adaptive-pages).
+
+## Preços e orientação de compra
+
+Os preços comparativos partem da leitura do catálogo vigente no servidor. A atualização das 00h00 de Lisboa alimenta a aplicação sem uma segunda consulta ao fornecedor. Os dados ficam visíveis no pedido seguinte à troca bem-sucedida do catálogo. A revisão internacional continua limitada aos textos em falta ou alterados. Não se cria uma cache paralela de preços ou textos, nem se altera o Core Sites.
+
+A tabela pública em [/guias/primeira-compra#precos](https://sevelora.eu/guias/primeira-compra#precos) inclui apenas preços positivos em euros de artigos em stock. A mediana usa cêntimos inteiros e arredonda a média central ao cêntimo. As fichas usam o primeiro tipo identificado com três ou mais artigos na categoria. Em alternativa, comparam a categoria se houver pelo menos duas opções. O conjunto estatístico inclui o próprio artigo. Os cartões de alternativas excluem o próprio e exigem conteúdo na língua apresentada. Os preços são da seleção, sem portes. Os conselhos portugueses não pressupõem atributos, testes de produto ou garantias de entrega.
+
+Verificar os três mapas, a substituição sem reiniciar, a exclusão de textos sem aprovação e a navegação até à tabela em ecrãs móveis e de secretária. Na Search Console, comparar janelas completas para Portugal separando início, categorias, fichas e guias. Uma impressão ou uma ligação externa exige dados reais da Pesquisa. A ligação estável à tabela permite referências editoriais independentes.

@@ -111,6 +111,8 @@ try{
   const detail=firstPath;
   const product=await page("/"+prefix+detail,"PT",lang,"/"+prefix+detail);
   alternates(product,detail);
+  assert.ok(product.includes('data-price-item="'+firstId+'"'),"Approved comparison for "+prefix);
+  assert.equal(product.includes('data-comparison="'),prefix==="pt","Portuguese advice stays on its own page");
   const related=product.split('class="shell buying-notes"')[1]?.split("</section>")[0]??"";
   const links=[...related.matchAll(/href="([^"]+)"/g)].map(m=>m[1]).filter(h=>h.includes("/produto/"));
   assert.ok(links.length>0&&links.length<=3&&links.every(h=>h.startsWith("/"+prefix+"/produto/")&&h!=="/"+prefix+detail&&allUrls.has(origin+h)));
@@ -175,6 +177,7 @@ try{
   const invalidPath="/"+prefix+firstPath;
   assert.ok(!invalidUrls.has(origin+invalidPath));
   const invalid=await page(invalidPath,"PT",lang,"/pt"+firstPath,true);
+  assert.ok(!invalid.includes('data-price-item="'),"No translated price notes for an unapproved item");
   assert.ok(!/hreflang="/i.test(invalid),"No alternate annotations on a fallback page");
   assert.ok(invalid.includes('<h1 lang="pt-PT">'+first.name+'</h1>'));
  }

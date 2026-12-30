@@ -28,6 +28,25 @@ for(const engine of engines){
    page.on('response',r=>{if(r.url().startsWith(origin)&&r.status()>=500)errors.push('HTTP '+r.status()+' '+new URL(r.url()).pathname);});
    page.on('request',req=>{if(req.url().includes('www.vivelavita.com')&&!req.url().includes('/pt/fixture-'))unexpectedMerchantRequests.push(req.url());});
    await page.route('https://www.vivelavita.com/pt/**',route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><title>Simulacao de parceiro</title><h1>LINK_DE_COMPRA_INTERCEPTADO</h1>'}));
+   // Verify that the editorial path works before testing the merchant hand-off.
+   for(const [path,selector] of [
+    ['/pt/inicio','a[href="/guias/primeira-compra#precos"]'],
+    ['/guias/primeira-compra','#precos table'],
+    ['/pt/categoria/casais','#escolher h2'],
+    ['/pt/produto/'+productId,'[data-price-item="'+productId+'"]']
+   ]){
+    const res=await page.goto(origin+path,{waitUntil:'domcontentloaded'});
+    assert.equal(res.status(),200,path);
+    await page.locator(selector).first().waitFor({state:'visible',timeout:15000});
+    assert.equal(await page.locator('h1').count(),1,path);
+    if(path==='/guias/primeira-compra'){
+     assert.equal(await page.locator('#precos tbody tr').count(),9);
+     assert.equal(await page.locator('#precos a[href^="/pt/categoria/"]').count(),9);
+    }
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+    assert.ok(overflow<=2,engine+' '+profile.name+' '+path+' overflows by '+overflow);
+   }
+   console.log('ORGANIC_PAGES_BROWSER=PASS '+engine+' '+profile.name);
    // Exercise actual navigation and both keyboard and explicit search reset.
    await page.goto(origin+'/catalogo',{waitUntil:'domcontentloaded'});
    const input=page.getByRole('textbox',{name:'Pesquisar produtos'});

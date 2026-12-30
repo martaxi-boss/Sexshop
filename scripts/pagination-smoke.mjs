@@ -80,6 +80,25 @@ try{
   const filtered=await fetch(base+"/catalogo?categoria=estimuladores&pagina=2");
   assert.equal(filtered.status,200,"Category-filter pagination fallback");
   console.log("PAGINATION_HTTP_REGRESSION=PASS");
+  // Prices and links must follow the same live catalog as the detail page.
+  const rendered=async path=>{
+    const response=await fetch(base+path);
+    assert.equal(response.status,200,path);
+    return (await response.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"");
+  };
+  const guidePath="/guias/primeira-compra";
+  const guide=await rendered(guidePath);
+  const groups=new Set(products.map(p=>p.categories[0]));
+  assert.equal((guide.match(/data-price-category=/g)||[]).length,groups.size);
+  assert.ok((await rendered("/pt/inicio")).includes('href="'+guidePath+'#precos"'));
+  for(const category of groups){
+    const group=products.filter(p=>p.categories[0]===category);
+    const marker='data-price-category="'+category+'" data-count="'+group.length+'"';
+    assert.ok(guide.includes(marker) && (await rendered("/pt/categoria/"+category)).includes(marker));
+    const item=group[0],detail=await rendered("/pt/produto/"+item.id);
+    assert.ok(detail.includes('data-price-item="'+item.id+'" data-price-cents="2000" data-median-cents="2000"'));
+    assert.ok(detail.includes('href="/pt/categoria/'+category+'"'));
+  }
   const removed=products.at(-1);
   await writeFile(fixture,JSON.stringify({...data,products:products.slice(0,-1)}));
   const updated=await Promise.all(["/sitemap.xml","/sitemap-search.xml","/sitemap.txt"].map(async path=>{
@@ -94,6 +113,29 @@ try{
   assert.ok(!updated[0].includes(origin+"/pt/produto/"+removed.id));
   assert.ok(updated[0].every(url=>!/^\/(es|en|fr|de)\/produto\//.test(new URL(url).pathname)),"Unapproved foreign products must not enter the sitemap");
   console.log("SITEMAP_LIVE_SYNC=PASS urls="+updated[0].length);
+  const isolated=products.slice(0,6).map((p,i)=>({...p,price:[5,9.99,10,20,50,100][i],subcategories:["vibradores"]}));
+  isolated[4].inStock=false;
+  isolated[5].price=null;
+  const swap=async rows=>writeFile(fixture,JSON.stringify({...data,products:rows}));
+  await swap(isolated);
+  const [first,second,third,fourth,out,noPrice]=isolated;
+  const productPath="/pt/produto/"+first.id;
+  const before=await rendered(productPath);
+  assert.ok(before.includes('data-price-cents="500" data-median-cents="1000"'),"Round half cents on even sets");
+  assert.ok(before.includes('href="/pt/produto/'+second.id+'"')&&!before.includes('href="/pt/produto/'+out.id+'"'));
+  assert.ok(!(await rendered("/pt/produto/"+noPrice.id)).includes("data-price-item="));
+  const next={...third,id:"999999991",name:"Exemplo de reposição",price:15};
+  await swap([first,next,fourth]);
+  const after=await rendered(productPath);
+  assert.ok(after.includes('data-median-cents="1500"')&&after.includes('href="/pt/produto/'+next.id+'"'));
+  assert.ok(!after.includes('href="/pt/produto/'+second.id+'"'));
+  assert.ok((await rendered(guidePath)).includes('data-count="3" data-median-cents="1500"'));
+  assert.equal((await fetch(base+"/pt/produto/"+second.id)).status,404);
+  await swap([first]);
+  assert.ok(!(await rendered(productPath)).includes("data-price-item="),"Do not compare a product to itself");
+  await swap([]);
+  assert.ok(!(await rendered(guidePath)).includes("data-price-category="),"No stale price table");
+  console.log("SELECTION_PRICE_AND_REPLENISHMENT=PASS categories="+groups.size);
 }finally{
   server.kill("SIGTERM");
   await rm(dir,{recursive:true,force:true});
