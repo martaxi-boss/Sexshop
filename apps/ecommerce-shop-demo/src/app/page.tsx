@@ -37,8 +37,8 @@ export default async function Home(){
       const preferred=ids.find(id=>found.some(p=>p.id===id&&p.inStock));
       const fallback=ids.find(id=>found.some(p=>p.id===id));
       const preview=found.find(p=>p.id===preferred)||found.find(p=>p.id===fallback)||found.find(p=>p.inStock)||found[0];
-      return <a key={c.slug} href={href("/categoria/"+c.slug)} className="retail-photo-card" aria-label={t(c.name)+", "+found.length+" "+t("artigos")}>
-        <div className={"retail-photo-panel retail-photo-panel-"+c.tone}>
+      return <a key={c.slug} href={href("/categoria/"+c.slug)} className="retail-photo-card">
+        <div className={"retail-photo-panel retail-photo-panel-"+c.tone} aria-hidden="true">
           {preview?(/^https:\/\/www\.vivelavita\.com\/data\/productos\//i.test(preview.image)?<img {...getImageProps({src:preview.image,alt:preview.name,loading:i<2?"eager":"lazy",fetchPriority:i===0?"high":"auto",decoding:"async",width:320,height:280,sizes:"(max-width: 700px) 45vw, (max-width: 950px) 30vw, 240px"}).props}/>:<img src={preview.image} alt={preview.name} loading={i<2?"eager":"lazy"} decoding="async" width="320" height="280"/>):<span className="retail-photo-empty" aria-hidden="true">✦</span>}
         </div>
         <div className="retail-photo-details">

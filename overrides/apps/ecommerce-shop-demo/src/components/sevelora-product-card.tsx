@@ -17,7 +17,7 @@ export function ProductCard({product:p,priority=false,eager=false,staticImage=fa
      <p className="product-price">{p.price!==null?euro(p.price,locale.language):tr("Consultar preço na loja")}</p>
      {!p.inStock&&<p className="product-stock">{tr("Indisponível no parceiro")}</p>}
      <div className="product-card-actions">{p.inStock?
-       <a className="button button-dark" href={p.affiliateUrl} rel="sponsored nofollow noopener" aria-label={tr("Ver ")+p.name+tr(" na loja parceira, no mesmo separador")}>{tr("Ver na loja ↗")}</a>:
+       <a className="button button-dark" href={p.affiliateUrl} rel="sponsored nofollow noopener" aria-label={tr("Ver na loja ↗")+" — "+p.name} title={tr("Ver ")+p.name+tr(" na loja parceira, no mesmo separador")}>{tr("Ver na loja ↗")}</a>:
        <a className="product-detail-link" href={href("/produto/"+p.id)}>{tr("Ver ficha ↗")}</a>}
      </div>
    </div>

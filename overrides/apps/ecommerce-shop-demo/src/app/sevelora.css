@@ -599,7 +599,7 @@ body,main{background:var(--sevelora-bg);color:var(--sevelora-ink)}
 .footer p,.footer-note,.footer-main>div>a:not(.footer-brand){color:#e8c4d3}
 .footer-main>div>a:hover{color:#ffc8de}
 .footer-bottom{color:#e1b9ca;border-top-color:#6a314f}
-.footer-bottom a{color:#ffc6de}
+.footer-bottom a{color:#ffc6de;text-decoration:underline;text-underline-offset:.2em}
 /* Keep neutral product-photo surface only for authorized supplier photography;
    dark wine surrounds the photos and every other site section. */
 @media(max-width:700px){
