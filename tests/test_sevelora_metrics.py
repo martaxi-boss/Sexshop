@@ -19,6 +19,37 @@ class CounterTests(unittest.TestCase):
         stamp = (when or self.now - timedelta(minutes=1)).strftime('%d/%b/%Y:%H:%M:%S %z')
         return f'192.0.2.45 - - [{stamp}] "GET {path} HTTP/1.1" {status} 100 "{ref}" "{agent}"\n'
 
+    def test_guide_routes_and_first_party_audit_exclusions(self):
+        marker = "?_sevelora_qa=navigation-v1"
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            lines = [
+                self.line("/guias"),
+                self.line("/guias/primeira-compra", ref="https://www.google.pt/search?q=x"),
+                self.line("/guias/materiais/"),
+                self.line("/guias/privacidade"),
+                self.line("/guias/nao-existe"),
+                self.line("/en/guias/materiais"),
+                self.line("/guias/materiais/detalhe"),
+                self.line("/pt/inicio", agent="SEO-Growth-Core/1.0 (read-only sitemap audit)"),
+                self.line("/pt/produto/123", agent="Sevelora-completeness/1.0"),
+                self.line("/pt/catalogo" + marker),
+                self.line("/pt/catalogo?tipo=sample", ref="https://sevelora.eu/pt/categoria/x" + marker),
+                self.line("/pt/inicio", ref="https://other.invalid/" + marker),
+                self.line("/pt/inicio?_sevelora_qa=unrelated"),
+                self.line("/en/inicio", when=self.now-timedelta(days=8), agent="SEO-Growth-Core/1.0")
+            ]
+            (folder / metrics.LOG_NAME).write_text("".join(lines))
+            result = metrics.summarize(folder, now=self.now)
+            totals = result["totals"]
+            self.assertEqual(totals["page_requests"], 6)
+            self.assertEqual(totals["google"], 1)
+            self.assertEqual(totals["qa_requests"], 4)
+            self.assertEqual(result["previous_window"]["comparable"], False)
+            self.assertEqual(totals["direct_unknown"], 4)
+            self.assertEqual(totals["other_external"], 1)
+            self.assertNotIn("navigation-v1", json.dumps(result))
+
     def test_origins_prefetch_bots_and_private_report(self):
         lines = ''.join([
             self.line(ref='https://www.google.pt/search?q=private'),
