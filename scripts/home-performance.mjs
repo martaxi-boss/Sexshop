@@ -108,7 +108,7 @@ try{
     const problems=r.categories.accessibility.auditRefs.map(({id})=>r.audits[id]).filter(a=>a.score===0);
     console.log("ACCESSIBILITY_RESULT="+JSON.stringify({name,score:r.categories.accessibility.score,
       problems:problems.map(a=>({id:a.id,count:a.details?.items?.length,selector:a.details?.items?.[0]?.node?.selector}))}));
-    for(const id of ["label-content-name-mismatch","link-in-text-block"]){
+    for(const id of ["label-content-name-mismatch","link-in-text-block","heading-order"]){
       assert.ok(r.audits[id]?.score===1||r.audits[id]?.scoreDisplayMode==="notApplicable",name+" "+id);
     }
   }
