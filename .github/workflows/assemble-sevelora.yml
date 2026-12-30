@@ -89,7 +89,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for branch in fix/catalogue-pt-replacement-20261214 fix/catalogue-daily-midnight-20261214 fix/catalogue-localization-20261213; do
+          for branch in fix/couples-games-exact-paths fix/reuse-eligible-original-for-vacancy feat/seo-explicit-locales; do
           head=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
           if test -z "$head"; then continue; fi
           [[ "$head" =~ ^[0-9a-f]{40}$ ]]

@@ -43,7 +43,7 @@ export function proxy(request: NextRequest) {
     ? NextResponse.rewrite(new URL("/__not-found",request.url),{request:{headers:requestHeaders}})
     : NextResponse.next({request:{headers:requestHeaders}});
   response.headers.set("Content-Security-Policy", csp);
-  if(publicDocument(path)){
+  if(publicDocument(path)||path.startsWith("/guias/")){
     response.headers.set("Content-Language",locale.language);
     response.headers.set("Cache-Control","private, no-store");
   }

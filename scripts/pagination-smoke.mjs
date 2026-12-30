@@ -32,7 +32,7 @@ try{
       assert.equal(response.status,200,path);
       const html=await response.text();
       const canonical=html.match(/<link rel="canonical" href="([^"]+)"/)?.[1]?.replaceAll("&amp;","&");
-      assert.equal(canonical,origin+path,"Pagination needs its own canonical: "+path);
+      assert.equal(canonical,origin+"/pt"+path,"Pagination needs its own canonical: "+path);
       const ids=new Set([...html.matchAll(/href="\/produto\/(\d+(?:-\d+)?)"/g)].map(m=>m[1]));
       assert.ok(ids.size>0&&ids.size<=24,"Expected one nonempty page of at most 24 products: "+path);
       for(const id of ids){assert.ok(!seen.has(id),"Repeated product on separate pages: "+id);seen.add(id);}
@@ -62,7 +62,7 @@ try{
   assert.ok(products.every(p=>!forbiddenIds.includes(p.id)),"Unknown product present in catalog fixture");
   for(const id of forbiddenIds)assert.equal((await fetch(base+'/produto/'+id)).status,404,"Unknown product detail must be 404: "+id);
   const categoryCount=new Set(products.map(p=>p.categories[0])).size;
-  assert.equal(new Set(txtUrls).size,products.length+5+categoryCount+5*(4+categoryCount)+products.length,"Original routes, five translated editorial variants and PT product URLs without a foreign overlay appear once");
+  assert.equal(new Set(txtUrls).size,4+5*(4+categoryCount)+products.length,"Four guides, five translated editorial variants and PT product URLs without a foreign overlay appear once");
   assert.ok(!txtUrls.some(url=>url.endsWith('/categoria/bdsm')),"Retired category must not appear in sitemap");
   assert.ok(!txtUrls.some(url=>forbiddenIds.some(id=>url.endsWith('/produto/'+id))),"Unknown products must not appear in sitemap");
   assert.ok(txtUrls.every(url=>url===origin||url.startsWith(origin+"/")),"Only canonical public URLs");
@@ -89,7 +89,7 @@ try{
   assert.deepEqual(updated[0],updated[1],"Original and alternate XML must track a feed update");
   assert.deepEqual(updated[0],updated[2],"XML and TXT must track a feed update");
   const remainingCategories=new Set(products.slice(0,-1).map(p=>p.categories[0])).size;
-  assert.equal(updated[0].length,2*(products.length-1)+5+remainingCategories+5*(4+remainingCategories));
+  assert.equal(updated[0].length,(products.length-1)+4+5*(4+remainingCategories));
   assert.ok(!updated[0].includes(origin+"/produto/"+removed.id));
   assert.ok(!updated[0].includes(origin+"/pt/produto/"+removed.id));
   assert.ok(updated[0].every(url=>!/^\/(es|en|fr|de)\/produto\//.test(new URL(url).pathname)),"Unapproved foreign products must not enter the sitemap");
