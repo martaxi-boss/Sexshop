@@ -730,3 +730,30 @@ body,main{background:var(--sevelora-bg);color:var(--sevelora-ink)}
 .buying-notes li a:is(:hover,:focus-visible){border-color:#ffacd0;text-decoration:underline}
 .buying-notes li span{color:#efcadd;font-size:.92rem}
 .buying-notes li span:last-child{margin-top:auto;color:#ffacd0}
+
+/* Server-rendered buying guidance and price comparisons */
+.price-link,.guides-long article a,.selection-price a,.buying-notes .text-link{
+ color:#ffbad7;text-decoration:underline;text-underline-offset:.2em;white-space:normal;
+}
+.price-link:is(:hover,:focus-visible),.guides-long article a:is(:hover,:focus-visible),.selection-price a:is(:hover,:focus-visible){color:#fff}
+.selection-price{max-width:48rem;border-inline-start:3px solid #fa9ac4;padding:8px 18px;margin-block:1.5rem;background:#301624;border-radius:0 12px 12px 0}
+.selection-price dl{display:flex;gap:12px 40px;flex-wrap:wrap;margin:0}
+.selection-price dd{margin:0;color:#ffe1ee;font-size:1.35rem;font-weight:650;font-variant-numeric:tabular-nums}
+.selection-price dt,.selection-price a{font-size:.92rem}
+.selection-price p{margin-block:10px}
+.selection-price a{display:inline-block;margin-bottom:8px}
+.price-scroll:focus-visible{outline:2px solid #ffbad7;outline-offset:3px}
+.selection-table,#escolher{scroll-margin-block-start:7rem}
+.selection-table table{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;max-width:48rem;color:#ffe7f1}
+.selection-table caption{text-align:start;color:#ffbad7;padding-block:12px;font-size:.95rem}
+.selection-table :is(th,td){padding:12px 8px;text-align:right;border-bottom:1px solid #854e68}
+.selection-table th:first-child{text-align:left;padding-left:0}
+.selection-table td{white-space:nowrap}
+.guides-long article{min-width:0;overflow-wrap:anywhere}
+@media(max-width:670px){
+ .selection-table :is(th,td){font-size:.85rem;padding:10px 4px}
+ .price-scroll{max-width:100%;overflow-x:auto}
+ .selection-table table{min-width:25rem}
+ .selection-table tbody th{min-width:8rem}
+ .selection-table caption{max-width:70vw}
+}

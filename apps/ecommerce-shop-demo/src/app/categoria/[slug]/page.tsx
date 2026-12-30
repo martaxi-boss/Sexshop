@@ -1,3 +1,5 @@
+import {decisions} from "@/lib/sevelora-decisions";
+import {priceRange} from "@/lib/sevelora-prices";
 import {buying} from "@/lib/sevelora-buying";
 import {localeContext} from "@/lib/sevelora-locale-server";
 import {translate,localizedHref} from "@/lib/sevelora-locale";
@@ -6,7 +8,7 @@ import {catalogueHref,pageNumber,pageSize} from "@/lib/sevelora-pagination";
 import {notFound} from "next/navigation";
 import Catalogue from "@/components/sevelora-catalogue";
 import {getLocalizedCatalog} from "@/lib/sevelora-catalog-server";
-import {matchesCategory} from "@/lib/sevelora-products";
+import {euro,matchesCategory} from "@/lib/sevelora-products";
 import {categoryBySlug} from "@/lib/sevelora-data";
 import {catalogView} from "@/lib/sevelora-catalog-view";
 import {localizedMetadata,breadcrumbs,safeJsonLd} from "@/lib/sevelora-seo";
@@ -29,12 +31,20 @@ export default async function CategoryPage({params,searchParams}:{params:Promise
  const page=pageNumber((await searchParams).pagina);
  if(page>1&&(page-1)*pageSize>=matching.length)notFound();
  const advice=ctx.language==="pt-PT"&&page===1?buying[slug]:undefined;
+ const decision=decisions[c.slug];
+ const related=categoryBySlug(decision.related);
+ const stats=advice?priceRange(matching):null;
  const suggestions=c.filters.filter(f=>matching.some(p=>(p.subcategories||[]).includes(f.type)));
  return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbs([{name:tr("Início"),path:href("/")},{name:tr("Catálogo"),path:href("/catalogo")},{name:tr(c.name),path:href("/categoria/"+slug)}]))}}/><div className="breadcrumb shell"><a href={href("/")}>{tr("Início")}</a><span>/</span><a href={href("/catalogo")}>{tr("Catálogo")}</a><span>/</span><strong>{tr(c.name)}</strong></div>
- <section className="retail-category-hero"><div className="shell"><div><span>{tr("SEX SHOP / CATEGORIAS")}</span><h1>{tr(c.name)}<em>.</em></h1><p>{tr(c.line)}</p></div><div className="retail-count"><strong>{matching.length}</strong><span>{matching.length===1?tr("ARTIGO NO CATÁLOGO"):tr("ARTIGOS NO CATÁLOGO")}</span></div></div></section>
+ <section className="retail-category-hero"><div className="shell"><div><span>{tr("SEX SHOP / CATEGORIAS")}</span><h1>{tr(c.name)}<em>.</em></h1><p>{advice?advice.summary:tr(c.line)}</p>
+  {stats&&<p data-price-category={slug} data-count={stats.size} data-median-cents={stats.median}>
+   {stats.min===stats.max?euro(stats.min/100):"De "+euro(stats.min/100)+" a "+euro(stats.max/100)} · <a className="price-link" href="#escolher">Como escolher</a></p>}</div><div className="retail-count"><strong>{matching.length}</strong><span>{matching.length===1?tr("ARTIGO NO CATÁLOGO"):tr("ARTIGOS NO CATÁLOGO")}</span></div></div></section>
  {suggestions.length>0&&<nav className="shell retail-subnav" aria-label={tr("Explorar ")+tr(c.name)}><strong>{tr("POR TIPO:")}</strong>{suggestions.map(f=><a key={f.type} href={href("/catalogo?categoria="+encodeURIComponent(slug)+"&tipo="+encodeURIComponent(f.type))}>{tr(f.label)} ({matching.filter(p=>(p.subcategories||[]).includes(f.type)).length}) ↗</a>)}</nav>}
  <Catalogue {...catalogView(catalog,slug,"","",page)} locale={ctx} initialCategory={slug} initialPage={page} key={slug+":"+page}/>
- {advice&&<section className="shell buying-notes"><h2>Como escolher · {advice.title}</h2>
-  <p>{advice.tip}</p><a className="text-link" href={"/guias/"+advice.guide.slug}>{advice.guide.title} ↗</a>
+ {advice&&matching.length>0&&<section id="escolher" className="shell buying-notes">
+  <h2>{decision.question}</h2><p>{decision.answer}</p>
+  {stats&&<p>O preço mediano da seleção de {stats.size} {stats.size===1?"artigo":"artigos"} é {euro(stats.median/100)}, sem portes. <a className="price-link" href="/guias/primeira-compra#precos">Ver a tabela de preços e o método de cálculo</a></p>}
+  <p>{advice.tip}</p><p><a className="price-link" href={"/guias/"+advice.guide.slug}>{advice.guide.title} ↗</a></p>
+  {related&&catalog.products.some(p=>matchesCategory(p,related.slug))&&<p>Explora também <a className="price-link" href={"/pt/categoria/"+related.slug}>{related.name}</a>.</p>}
  </section>}</>;
 }

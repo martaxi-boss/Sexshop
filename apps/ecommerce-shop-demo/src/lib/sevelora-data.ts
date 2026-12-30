@@ -34,7 +34,7 @@ export const subcategoryLabels:Record<string,string>={
 };
 
 export const guides = [
-  { slug: "primeira-compra", title: "A tua primeira escolha, sem complicações", read: "4 min", summary: "O que observar antes de escolher um produto: materiais, utilização e cuidados." },
-  { slug: "materiais", title: "Materiais: o que deves saber", read: "5 min", summary: "Como distinguir materiais e onde encontrar informação útil nas fichas dos fornecedores." },
-  { slug: "privacidade", title: "Compras discretas: como confirmar as condições", read: "3 min", summary: "O que verificar no site da loja parceira antes de finalizar a encomenda." },
+  { slug: "primeira-compra", title: "Primeira compra e preços por categoria", read: "4 min", summary: "Vê os preços mínimos, medianos e máximos da seleção Sevelora em euros. Compara medidas, acessórios e despesas antes de comprar em Portugal." },
+  { slug: "materiais", title: "Como comparar materiais e medidas", read: "5 min", summary: "Aprende a comparar diâmetros, revestimentos e preços por 100 ml com exemplos de cálculo e indicações para ler as fichas de produto." },
+  { slug: "privacidade", title: "Entrega discreta em Portugal", read: "3 min", summary: "Confirma o remetente, as notificações de entrega, os portes e as condições de troca de lingerie antes de finalizar uma compra online." },
 ] as const;
