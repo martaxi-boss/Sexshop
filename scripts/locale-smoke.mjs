@@ -104,6 +104,12 @@ try{
   const path="/"+prefix+"/inicio";
   const home=await page(path,"DE",lang,path);
   assert.ok(home.includes('href="/'+prefix+'/catalogo"'));
+  const portugueseHeadline=/<h1>Sex shop online<br\s*\/?><strong>em Portugal<span>\.<\/span><\/strong><\/h1>/;
+  assert.equal(portugueseHeadline.test(home),prefix==="pt","Portuguese search heading stays in Portuguese");
+  if(prefix==="pt"){
+   assert.ok(home.includes("<title>Sex shop online em Portugal – compara preços | Sevelora</title>"));
+   assert.ok(home.includes('href="/guias/primeira-compra#precos">compara preços em euros por categoria</a>'));
+  }
   alternates(home,"/");
   const cat="/"+prefix+"/catalogo",h=await page(cat,"PT",lang,cat);
   alternates(h,"/catalogo");

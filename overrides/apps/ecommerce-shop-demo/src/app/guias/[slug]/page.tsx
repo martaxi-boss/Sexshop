@@ -64,8 +64,8 @@ export default async function Guide(props:Props){
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(article)}}/>
   <nav className="breadcrumb shell" aria-label="Navegação"><a href="/pt/inicio">Início</a><span>/</span><a href="/guias">Guias</a></nav>
   <section className="shell guide-page"><h1>{titles[g.slug]}</h1>
-   <div className="guides-long"><article>{articles[g.slug]}
-    {catalog&&<PriceGuide catalog={catalog}/>}
+   <div className="guides-long"><article>{catalog&&<PriceGuide catalog={catalog}/>}
+    {articles[g.slug]}
     <nav aria-label="Outros guias de compra">{guides.filter(v=>v.slug!==g.slug).map(v=><p key={v.slug}><a href={"/guias/"+v.slug}>{titles[v.slug]}</a></p>)}</nav>
    </article></div>
    <a className="button button-dark" href="/pt/catalogo">Explorar o catálogo ↗</a>

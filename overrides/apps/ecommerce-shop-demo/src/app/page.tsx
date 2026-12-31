@@ -8,20 +8,25 @@ import {matchesCategory} from "@/lib/sevelora-products";
 import {ProductCard} from "@/components/sevelora-product-card";
 import {IndependentCategoryCard} from "@/components/sevelora-independent-category";
 
-export async function generateMetadata(){const m=localizedMetadata(await localeContext(),"Sex Shop Online em Portugal | Sevelora",homeDescription,"/");return {...m,title:{absolute:m.title as string}};}
+export async function generateMetadata(){
+ const ctx=await localeContext();
+ const m=ctx.language==="pt-PT"?localizedMetadata(ctx,"Sex shop online em Portugal – compara preços | Sevelora","Sex shop online em Portugal. Compara preços em euros por categoria, consulta guias de compra e confirma portes e disponibilidade na loja parceira.","/",false):localizedMetadata(ctx,"Sex Shop Online em Portugal | Sevelora",homeDescription,"/");
+ return {...m,title:{absolute:m.title as string}};
+}
 
 export default async function Home(){
  const ctx=await localeContext(),t=(s:string)=>translate(ctx.language,s),href=(s:string)=>localizedHref(ctx.prefix,s);
  const catalog=await getLocalizedCatalog(ctx.language);
+ const portuguese=ctx.language==="pt-PT";
  const available=catalog.products.filter(p=>p.inStock);
  const featured=available.slice(0,4);
  const shown=productCategories.filter(c=>!catalog.products.length||catalog.products.some(p=>matchesCategory(p,c.slug)));
  return <>
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd({"@context":"https://schema.org","@type":"Organization",name:"Sevelora",url:"https://sevelora.eu/",logo:"https://sevelora.eu/brand/sevelora-mark.svg"})}}/>
   <section className="retail-hero"><div className="shell retail-hero-inner"><div className="retail-copy">
-    <span className="retail-eyebrow">{t("SEX SHOP ONLINE · PORTUGAL · +18")}</span>
-    <h1>{t("O TEU PRAZER.")}<br/><strong>{t("AS TUAS REGRAS")}<span>.</span></strong></h1>
-    <p>{t("Descobre produtos íntimos com preços visíveis, categorias bem organizadas e compra segura na loja parceira.")}</p>
+    <span className="retail-eyebrow">{portuguese?"O TEU PRAZER. AS TUAS REGRAS. · +18":t("SEX SHOP ONLINE · PORTUGAL · +18")}</span>
+    <h1>{portuguese?<>Sex shop online<br/><strong>em Portugal<span>.</span></strong></>:<>{t("O TEU PRAZER.")}<br/><strong>{t("AS TUAS REGRAS")}<span>.</span></strong></>}</h1>
+    <p>{portuguese?<>Encontra produtos íntimos e <a className="price-link" href="/guias/primeira-compra#precos">compara preços em euros por categoria</a>. A compra é feita na loja parceira, onde confirmas os portes e o preço final.</>:t("Descobre produtos íntimos com preços visíveis, categorias bem organizadas e compra segura na loja parceira.")}</p>
     <div className="retail-actions"><a href={href("/catalogo")} className="retail-cta">{t("Explorar produtos ↗")}</a><a href="#categorias" className="retail-cta-ghost">{t("Ver categorias ↓")}</a></div>
   </div></div></section>
 
