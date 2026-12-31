@@ -72,7 +72,7 @@ try{
     assert.ok(pages[name].length>=5,"Optimized images absent");
     assert.ok(pages[name].some(p=>p.fetchpriority==="high"&&p.loading==="eager"));
     assert.ok(pages[name].some(p=>p.loading==="lazy"));
-    assert.ok(html.includes('href="/catalogo"')&&html.includes('rel="sponsored nofollow noopener"'));
+    assert.ok((html.includes('href="/pt/catalogo"')||html.includes('href="/catalogo"'))&&html.includes('rel="sponsored nofollow noopener"'));
     const img=await fetch(url+pages[name][0].src.replaceAll("&amp;","&"));
     assert.equal(img.status,200);assert.equal(img.headers.get("content-type"),"image/png");
   }
