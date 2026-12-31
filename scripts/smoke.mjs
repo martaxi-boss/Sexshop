@@ -3,7 +3,7 @@ const launch = process.env.NEXT_PUBLIC_LAUNCH === "true";
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://sevelora.eu";
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 const routes = [
-  ["/","O TEU PRAZER."],
+  ["/","Sex shop online"],
   ["/catalogo","Todos os produtos"],
   ["/categoria/estimuladores","Vibradores"],
   ["/categoria/masturbadores","Masturbadores"],
@@ -16,7 +16,13 @@ const routes = [
   ["/afiliacao","Como funciona"]
 ];
 for (const [path,needle] of routes) {
-  const response = await fetch(base+path,{redirect:"manual"});
+  const target=path==="/"?"/pt/inicio":path==="/guias"?path:"/pt"+path;
+  if(path!=="/"&&path!=="/guias"){
+    const alias=await fetch(base+path,{redirect:"manual"});
+    assert.equal(alias.status,308,"Retired alias: "+path);
+    assert.equal(new URL(alias.headers.get("location"),base).pathname,target);
+  }
+  const response = await fetch(base+(path==="/"||path==="/guias"?path:target),{redirect:"manual"});
   assert.equal(response.status,200,"GET "+path+": "+response.status);
   const html=await response.text();
   assert.match(html,/property="og:image" content="[^"]+\/share-image"/,"Missing share image: "+path);
@@ -30,7 +36,6 @@ for (const [path,needle] of routes) {
   const robotsMeta=html.match(/name="robots" content="([^"]+)"/)?.[1]??"";
   assert.ok(robotsMeta,"Missing robots metadata: "+path);
   assert.equal(/noindex/i.test(robotsMeta),!launch,"Unexpected indexing policy: "+path);
-  const target=path==="/"?"/pt/inicio":path==="/guias"?path:"/pt"+path;
   assert.ok(html.includes('rel="canonical" href="'+siteUrl+target+'"'),"Missing production canonical: "+path);
   if(path==="/"){
     for(const snippet of ["NA NOSSA MONTRA","retail-showcase","retail-trust"]){
@@ -58,10 +63,10 @@ for(const slug of ["para-ela","para-ele","para-casais"]){
 console.log("PASS three removed selection routes return 404");
 const retiredBdsm=await fetch(base+"/categoria/bdsm",{redirect:"manual"});
 assert.equal(retiredBdsm.status,308,"Retired BDSM category redirects permanently to catalog");
-assert.equal(new URL(retiredBdsm.headers.get("location"),base).pathname,"/catalogo");
+assert.equal(new URL(retiredBdsm.headers.get("location"),base).pathname,"/pt/catalogo");
 const retiredKits=await fetch(base+"/categoria/jogos-acessorios",{redirect:"manual"});
 assert.equal(retiredKits.status,308);
-assert.equal(new URL(retiredKits.headers.get("location"),base).pathname,"/categoria/casais");
+assert.equal(new URL(retiredKits.headers.get("location"),base).pathname,"/pt/categoria/casais");
 console.log("PASS retired categories redirect");
 const r404=await fetch(base+"/categorias/nao-existe");
 assert.equal(r404.status,404);
