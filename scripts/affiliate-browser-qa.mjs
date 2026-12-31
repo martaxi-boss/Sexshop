@@ -64,13 +64,13 @@ for(const engine of engines){
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=2);
    console.log('ORGANIC_PAGES_BROWSER=PASS '+engine+' '+profile.name);
    // Exercise actual navigation and both keyboard and explicit search reset.
-   await page.goto(origin+'/catalogo',{waitUntil:'domcontentloaded'});
+   await page.goto(origin+'/pt/catalogo',{waitUntil:'domcontentloaded'});
    const input=page.getByRole('textbox',{name:'Pesquisar produtos'});
    // The final product is absent from the initial 24 cards. Search must load the
    // complete catalog on demand and still find it without a page navigation.
    const lastId=selection.at(-1).id;
    await input.fill(lastId);
-   await page.locator('.real-product-card a[href="/produto/'+lastId+'"]').first().waitFor({state:'visible',timeout:15000});
+   await page.locator('.real-product-card a[href="/pt/produto/'+lastId+'"]').first().waitFor({state:'visible',timeout:15000});
    assert.equal(await page.locator('.real-product-card').count(),1);
    await input.fill('qa-sem-resultados-999999');
    await page.locator('.no-results').waitFor({state:'visible',timeout:15000});
@@ -84,24 +84,24 @@ for(const engine of engines){
    await page.getByRole('button',{name:'Limpar pesquisa'}).click();
    await page.locator('.real-product-card').first().waitFor({state:'visible',timeout:15000});
    assert.equal(await input.inputValue(),'');
-   await page.goto(origin+'/categoria/estimuladores',{waitUntil:'domcontentloaded'});
+   await page.goto(origin+'/pt/categoria/estimuladores',{waitUntil:'domcontentloaded'});
    const filter=page.locator('.retail-subnav a[href*="tipo="]').first();
    await filter.waitFor({state:'visible'});
    const href=await filter.getAttribute('href');
-   assert.ok(href.startsWith('/catalogo?'));
-   await Promise.all([page.waitForURL(u=>u.pathname==='/catalogo'&&u.searchParams.has('tipo'),{timeout:15000}),filter.click()]);
+   assert.ok(href.startsWith('/pt/catalogo?'));
+   await Promise.all([page.waitForURL(u=>u.pathname==='/pt/catalogo'&&u.searchParams.has('tipo'),{timeout:15000}),filter.click()]);
    await page.locator('.real-product-card').first().waitFor({state:'visible',timeout:15000});
    assert.equal(new URL(page.url()).origin,origin);
    console.log('SEARCH_AND_CATEGORY_NAVIGATION=PASS '+engine+' '+profile.name);
    for(const [path,selector] of [
-    ['/catalogo','.real-product-card .product-card-actions a[href*="vivelavita.com/pt/fixture-"]'],
-    ['/produto/'+productId,'.product-detail a[href*="vivelavita.com/pt/fixture-"]']
+    ['/pt/catalogo','.real-product-card .product-card-actions a[href*="vivelavita.com/pt/fixture-"]'],
+    ['/pt/produto/'+productId,'.product-detail a[href*="vivelavita.com/pt/fixture-"]']
    ]){
     const response=await page.goto(origin+path,{waitUntil:'domcontentloaded',timeout:30000});
     assert.equal(response.status(),200,engine+' '+profile.name+' GET '+path);
     const link=page.locator(selector).first();
     await link.waitFor({state:'visible',timeout:20000});
-    if(path.startsWith('/produto/'))assert.ok(await link.evaluate(a=>Boolean(a.compareDocumentPosition(document.querySelector('.product-detail h2')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'merchant CTA precedes description');
+    if(path.startsWith('/pt/produto/'))assert.ok(await link.evaluate(a=>Boolean(a.compareDocumentPosition(document.querySelector('.product-detail h2')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'merchant CTA precedes description');
     const href=await link.getAttribute('href');
     const target=await link.getAttribute('target');
     const rel=await link.getAttribute('rel');
@@ -113,11 +113,11 @@ for(const engine of engines){
     assert.equal(url.searchParams.get('utm_campaign'),'feed');
     assert.ok(!target||target==='_self','must open in same tab, not popup');
     assert.ok(rel.includes('sponsored')&&rel.includes('nofollow'),'affiliate disclosure kept');
-    if(profile.name==='mobile'&&path==='/catalogo'){
+    if(profile.name==='mobile'&&path==='/pt/catalogo'){
      const width=await page.evaluate(()=>({scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth}));
      assert.ok(width.scrollWidth<=width.viewport+2,engine+' mobile horizontal overflow: '+JSON.stringify(width));
     }
-    if(path==='/catalogo')await page.screenshot({path:'qa/'+engine+'-'+profile.name+'-catalog.png'});
+    if(path==='/pt/catalogo')await page.screenshot({path:'qa/'+engine+'-'+profile.name+'-catalog.png'});
     await Promise.all([
      page.waitForURL(url=>url.hostname==='www.vivelavita.com',{timeout:15000}),
      link.click({timeout:15000})
