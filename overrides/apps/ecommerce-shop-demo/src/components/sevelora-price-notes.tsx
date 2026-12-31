@@ -34,7 +34,7 @@ export function PriceGuide({catalog}:{catalog:ProductCatalog}){
   <h2>Preços por categoria</h2><p>Aguardamos um catálogo atualizado para calcular os preços da seleção.</p>
  </section>;
  const date=new Intl.DateTimeFormat("pt-PT",{dateStyle:"long",timeZone:"Europe/Lisbon"}).format(new Date(catalog.updatedAt));
- return <section id="precos" className="selection-table">
+ return <><section id="precos" className="selection-table">
   <h2>Quanto custa uma primeira compra?</h2>
   <p>Para definires um orçamento, começa pela mediana. A mediana é o preço central quando ordenamos os artigos do mais barato ao mais caro. Se houver dois no centro, usamos a média dos dois, arredondada ao cêntimo.</p>
   <div className="price-scroll" role="region" aria-label="Preços por categoria em euros" tabIndex={0}><table>
@@ -50,6 +50,11 @@ export function PriceGuide({catalog}:{catalog:ProductCatalog}){
    })}</tbody>
   </table></div>
   <p>Incluímos os artigos em stock com preço em euros no catálogo da ViveLaVita selecionado pela Sevelora. Os valores excluem portes. O intervalo pode incluir acessórios e conjuntos com conteúdos diferentes.</p>
+  <p>Cada ficha compara o artigo com a seleção do mesmo tipo, incluindo o próprio artigo, quando há pelo menos três opções. Nos restantes casos, usamos a categoria indicada. A mediana ajuda a situar o preço e não avalia a qualidade.</p>
+  <p>Para citar estes dados, indica a data e usa a <a href="/guias/primeira-compra#precos">ligação direta à tabela da Sevelora</a>. Os valores acompanham a atualização diária do catálogo.</p>
+  <p> <a href="/pt/afiliacao">Como é financiada a Sevelora</a></p>
+ </section>
+ <section id="orcamento" className="selection-table">
   <h2>O que podes encontrar com 25 €, 50 € ou 100 €?</h2>
   <p>Vê quantos artigos da seleção cabem em cada orçamento antes de escolher uma categoria. Os totais são cumulativos: um artigo até 25 € também conta nas colunas de 50 € e 100 €. Reserva parte do orçamento para os portes.</p>
   <div className="price-scroll" role="region" aria-label="Artigos disponíveis por orçamento" tabIndex={0}><table>
@@ -64,8 +69,5 @@ export function PriceGuide({catalog}:{catalog:ProductCatalog}){
     </tr>;
    })}</tbody>
   </table></div>
-  <p>Cada ficha compara o artigo com a seleção do mesmo tipo, incluindo o próprio artigo, quando há pelo menos três opções. Nos restantes casos, usamos a categoria indicada. A mediana ajuda a situar o preço e não avalia a qualidade.</p>
-  <p>Para citar estes dados, indica a data e usa a <a href="/guias/primeira-compra#precos">ligação direta à tabela da Sevelora</a>. Os valores acompanham a atualização diária do catálogo.</p>
-  <p> <a href="/pt/afiliacao">Como é financiada a Sevelora</a></p>
- </section>;
+ </section></>;
 }
