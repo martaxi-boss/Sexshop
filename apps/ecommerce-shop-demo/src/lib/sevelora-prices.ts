@@ -8,6 +8,17 @@ export function cents(p:Product){
  return n>0 && Number.isSafeInteger(n) ? n : null;
 }
 
+export const budgetOptions=["25","50","100"] as const;
+export type Budget=(typeof budgetOptions)[number]|"";
+export function parseBudget(value:unknown):Budget{
+ return typeof value==="string"&&budgetOptions.some(limit=>limit===value)?value as Budget:"";
+}
+export function fitsBudget(p:Product,budget:Budget){
+ if(!budget)return true;
+ const value=cents(p);
+ return value!==null&&value<=Number(budget)*100;
+}
+
 // Scope is always the current shop selection, never an estimate for the wider market.
 export function priceRange(products:Product[]){
  const prices=products.flatMap(p=>{const value=cents(p);return value===null?[]:[value]}).sort((a,b)=>a-b);

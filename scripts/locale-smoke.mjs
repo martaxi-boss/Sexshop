@@ -129,6 +129,7 @@ try{
   const categoryHtml=await page(categoryPath,"PT",lang,categoryPath);
   alternates(categoryHtml,"/categoria/"+category);
   assert.ok(categoryHtml.includes(textFor(data.products[0],lang).name),"localized category");
+  assert.equal(categoryHtml.includes('aria-label="Artigos por orçamento"'),prefix==="pt","Portuguese budget shortcuts remain localized");
   for(const info of ["/sobre","/afiliacao"]){
    const infoHtml=await page("/"+prefix+info,"PT",lang,"/"+prefix+info);alternates(infoHtml,info);
    assert.ok(allUrls.has(origin+"/"+prefix+info));
