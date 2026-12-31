@@ -1,5 +1,5 @@
 import {decisions} from "@/lib/sevelora-decisions";
-import {priceRange} from "@/lib/sevelora-prices";
+import {priceRange,budgetOptions,fitsBudget} from "@/lib/sevelora-prices";
 import {buying} from "@/lib/sevelora-buying";
 import {localeContext} from "@/lib/sevelora-locale-server";
 import {translate,localizedHref} from "@/lib/sevelora-locale";
@@ -36,9 +36,13 @@ export default async function CategoryPage({params,searchParams}:{params:Promise
  const stats=advice?priceRange(matching):null;
  const suggestions=c.filters.filter(f=>matching.some(p=>(p.subcategories||[]).includes(f.type)));
  return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbs([{name:tr("Início"),path:href("/")},{name:tr("Catálogo"),path:href("/catalogo")},{name:tr(c.name),path:href("/categoria/"+slug)}]))}}/><div className="breadcrumb shell"><a href={href("/")}>{tr("Início")}</a><span>/</span><a href={href("/catalogo")}>{tr("Catálogo")}</a><span>/</span><strong>{tr(c.name)}</strong></div>
- <section className="retail-category-hero"><div className="shell"><div><span>{tr("SEX SHOP / CATEGORIAS")}</span><h1>{tr(c.name)}<em>.</em></h1><p>{advice?advice.summary:tr(c.line)}</p>
+ <section className="retail-category-hero"><div className="shell"><div><span>{tr("SEX SHOP / CATEGORIAS")}</span><h1>{advice?.title??tr(c.name)}<em>.</em></h1><p>{advice?advice.summary:tr(c.line)}</p>
   {stats&&<p data-price-category={slug} data-count={stats.size} data-median-cents={stats.median}>
    {stats.min===stats.max?euro(stats.min/100):"De "+euro(stats.min/100)+" a "+euro(stats.max/100)} · <a className="price-link" href="#escolher">Como escolher</a></p>}</div><div className="retail-count"><strong>{matching.length}</strong><span>{matching.length===1?tr("ARTIGO NO CATÁLOGO"):tr("ARTIGOS NO CATÁLOGO")}</span></div></div></section>
+ {stats&&!catalog.stale&&<nav className="shell retail-subnav" aria-label="Artigos por orçamento"><strong>POR PREÇO:</strong>{budgetOptions.map(limit=>{
+  const count=matching.filter(p=>fitsBudget(p,limit)).length;
+  return count>0?<a key={limit} href={"/pt"+catalogueHref(1,slug,"","",limit)}>Até {limit} € ({count}) ↗</a>:null;
+ })}</nav>}
  {suggestions.length>0&&<nav className="shell retail-subnav" aria-label={tr("Explorar ")+tr(c.name)}><strong>{tr("POR TIPO:")}</strong>{suggestions.map(f=><a key={f.type} href={href("/catalogo?categoria="+encodeURIComponent(slug)+"&tipo="+encodeURIComponent(f.type))}>{tr(f.label)} ({matching.filter(p=>(p.subcategories||[]).includes(f.type)).length}) ↗</a>)}</nav>}
  <Catalogue {...catalogView(catalog,slug,"","",page)} locale={ctx} initialCategory={slug} initialPage={page} key={slug+":"+page}/>
  {advice&&matching.length>0&&<section id="escolher" className="shell buying-notes">

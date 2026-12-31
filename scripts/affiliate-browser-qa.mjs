@@ -49,6 +49,19 @@ for(const engine of engines){
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
     assert.ok(overflow<=2,engine+' '+profile.name+' '+path+' overflows by '+overflow);
    }
+   await page.goto(origin+'/guias/primeira-compra#orcamento',{waitUntil:'domcontentloaded'});
+   const budgetLink=page.locator('#orcamento a[href*="max=25"]').first();
+   await budgetLink.waitFor({state:'visible'});
+   await Promise.all([page.waitForURL(u=>u.pathname==='/pt/catalogo'&&u.searchParams.get('max')==='25'),budgetLink.click()]);
+   const budgetSelect=page.getByRole('combobox',{name:'Preço máximo'});
+   assert.equal(await budgetSelect.inputValue(),'25');
+   await page.locator('.real-product-card').first().waitFor({state:'visible'});
+   assert.equal(await page.locator('h1').count(),1);
+   await budgetSelect.selectOption('50');
+   assert.equal(await budgetSelect.inputValue(),'50');
+   await page.getByRole('button',{name:'Limpar filtros ×'}).click();
+   assert.equal(await budgetSelect.inputValue(),'');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=2);
    console.log('ORGANIC_PAGES_BROWSER=PASS '+engine+' '+profile.name);
    // Exercise actual navigation and both keyboard and explicit search reset.
    await page.goto(origin+'/catalogo',{waitUntil:'domcontentloaded'});
@@ -88,6 +101,7 @@ for(const engine of engines){
     assert.equal(response.status(),200,engine+' '+profile.name+' GET '+path);
     const link=page.locator(selector).first();
     await link.waitFor({state:'visible',timeout:20000});
+    if(path.startsWith('/produto/'))assert.ok(await link.evaluate(a=>Boolean(a.compareDocumentPosition(document.querySelector('.product-detail h2')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'merchant CTA precedes description');
     const href=await link.getAttribute('href');
     const target=await link.getAttribute('target');
     const rel=await link.getAttribute('rel');

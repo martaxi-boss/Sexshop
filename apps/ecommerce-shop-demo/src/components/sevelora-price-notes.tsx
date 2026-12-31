@@ -1,5 +1,6 @@
 import { productCategories } from "@/lib/sevelora-data";
-import { cents, priceRange, priceContext } from "@/lib/sevelora-prices";
+import { budgetOptions, fitsBudget, priceRange, priceContext } from "@/lib/sevelora-prices";
+import { catalogueHref } from "@/lib/sevelora-pagination";
 import { euro, type Product, type ProductCatalog } from "@/lib/sevelora-products";
 import { translate, type Language } from "@/lib/sevelora-locale";
 
@@ -56,16 +57,18 @@ export function PriceGuide({catalog}:{catalog:ProductCatalog}){
  </section>
  <section id="orcamento" className="selection-table">
   <h2>O que podes encontrar com 25 €, 50 € ou 100 €?</h2>
-  <p>Vê quantos artigos da seleção cabem em cada orçamento antes de escolher uma categoria. Os totais são cumulativos: um artigo até 25 € também conta nas colunas de 50 € e 100 €. Reserva parte do orçamento para os portes.</p>
+  <p>Vê quantos artigos da seleção cabem em cada orçamento antes de escolher uma categoria. Os totais são cumulativos: um artigo até 25 € também conta nas colunas de 50 € e 100 €. Seleciona um número para veres os artigos desse orçamento. Reserva parte do orçamento para os portes.</p>
   <div className="price-scroll" role="region" aria-label="Artigos disponíveis por orçamento" tabIndex={0}><table>
    <caption>Artigos em stock por orçamento, sem portes</caption>
-   <thead><tr><th scope="col">Categoria</th>{[25,50,100].map(limit=><th key={limit} scope="col">Até {limit} €</th>)}</tr></thead>
+   <thead><tr><th scope="col">Categoria</th>{budgetOptions.map(limit=><th key={limit} scope="col">Até {limit} €</th>)}</tr></thead>
    <tbody>{productCategories.map(c=>{
-    const values=catalog.products.filter(p=>p.categories.includes(c.slug)).flatMap(p=>{const value=cents(p);return value===null?[]:[value]});
-    const counts=[2500,5000,10000].map(limit=>values.filter(value=>value<=limit).length);
+    const group=catalog.products.filter(p=>p.categories.includes(c.slug));
     return <tr key={c.slug} data-budget-category={c.slug}>
      <th scope="row"><a href={"/pt/categoria/"+c.slug}>{c.name}</a></th>
-     {counts.map((count,i)=><td key={i}>{count}</td>)}
+     {budgetOptions.map(limit=>{
+      const count=group.filter(p=>fitsBudget(p,limit)).length;
+      return <td key={limit} data-budget-count={count}>{count>0?<a href={"/pt"+catalogueHref(1,c.slug,"","",limit)} aria-label={"Ver "+count+" artigos de "+c.name+" até "+limit+" €"}>{count}</a>:0}</td>;
+     })}
     </tr>;
    })}</tbody>
   </table></div>

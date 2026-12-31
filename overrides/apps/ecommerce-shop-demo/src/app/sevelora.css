@@ -757,3 +757,5 @@ body,main{background:var(--sevelora-bg);color:var(--sevelora-ink)}
  .selection-table tbody th{min-width:8rem}
  .selection-table caption{max-width:70vw}
 }
+
+.catalog-budget{display:flex;justify-content:flex-end;margin:12px 0}.catalog-budget select{min-height:44px;max-width:100%}.catalog-budget label{display:flex;align-items:center;gap:8px;white-space:normal;flex-wrap:wrap}.selection-table td a{display:inline-block;padding:6px;min-width:32px;text-align:center}

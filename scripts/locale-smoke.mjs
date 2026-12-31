@@ -109,6 +109,7 @@ try{
   if(prefix==="pt"){
    assert.ok(home.includes("<title>Sex shop online em Portugal – compara preços | Sevelora</title>"));
    assert.ok(home.includes('href="/guias/primeira-compra#precos">compara preços em euros por categoria</a>'));
+   assert.ok(home.includes('href="/pt/catalogo?max=50">artigos até 50 €</a>'));
   }
   alternates(home,"/");
   const cat="/"+prefix+"/catalogo",h=await page(cat,"PT",lang,cat);
@@ -129,6 +130,7 @@ try{
   const categoryHtml=await page(categoryPath,"PT",lang,categoryPath);
   alternates(categoryHtml,"/categoria/"+category);
   assert.ok(categoryHtml.includes(textFor(data.products[0],lang).name),"localized category");
+  assert.equal(categoryHtml.includes('aria-label="Artigos por orçamento"'),prefix==="pt","Portuguese budget shortcuts remain localized");
   for(const info of ["/sobre","/afiliacao"]){
    const infoHtml=await page("/"+prefix+info,"PT",lang,"/"+prefix+info);alternates(infoHtml,info);
    assert.ok(allUrls.has(origin+"/"+prefix+info));

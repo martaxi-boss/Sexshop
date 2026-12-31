@@ -33,11 +33,12 @@ export default async function ProductPage({params}:{params:Promise<{id:string}>}
  <span className="eyebrow">{partner.toLocaleUpperCase('pt-PT')} · {tr("LINK DE AFILIADO")}</span><h1 lang={p.contentLanguage||"pt-PT"}>{p.name}</h1>
  <p className="product-price">{p.price!==null?euro(p.price,ctx.language):tr("Consultar preço na loja")}</p>
  <p>{p.inStock?tr("Disponível no catálogo do parceiro."):tr("Indisponível no catálogo do parceiro.")}</p>
+ {p.inStock&&<p><a className="button button-dark" href={p.affiliateUrl} rel="sponsored nofollow noopener">{tr("VER NA ")}{partner.toLocaleUpperCase('pt-PT')} ↗</a></p>}
  <h2>{tr("Sobre este produto")}</h2><p lang={p.contentLanguage||"pt-PT"}>{p.description}</p>
  <p className="detail-translation-note">{tr(p.contentLanguage&&p.contentLanguage!=="pt-PT"?"Tradução da descrição do parceiro. Confirma os detalhes na loja antes de comprar.":"Descrição fornecida pelo parceiro. Confirma os detalhes na loja antes de comprar.")}</p>
  {p.subcategories?.length>0&&<p className="detail-type-label"><strong>{tr("Tipo:")}</strong> {p.subcategories.map(s=>tr(subcategoryLabels[s]||s)).join(", ")}</p>}
  {cats.length>0&&<nav className="detail-category-links" aria-label={tr("Categoria principal deste produto")}><strong>{tr("Categoria:")}</strong>{cats.map(c=><a key={c.slug} href={href("/categoria/"+c.slug)}>{tr(c.name)} ↗</a>)}</nav>}
- {p.inStock&&<p><a className="button button-dark" href={p.affiliateUrl} rel="sponsored nofollow noopener">{tr("VER NA ")}{partner.toLocaleUpperCase('pt-PT')} ↗</a></p>}
+
  <p>{tr("Compra e pagamento realizados na loja parceira. Confirma o preço final, envio para Portugal, portes, especificações e condições de devolução antes de comprar.")}</p><a href={href("/afiliacao")} className="text-link">{tr("Informação de afiliação ↗")}</a>
  </div></section><Compare item={p} products={catalog.products} ctx={ctx}/></>;
 }

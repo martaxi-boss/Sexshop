@@ -88,9 +88,13 @@ try{
   };
   const guidePath="/guias/primeira-compra";
   const guide=await rendered(guidePath);
+  const budgetPage=await rendered("/pt/catalogo?categoria=estimuladores&max=25");
+  assert.ok(budgetPage.includes('href="/pt/catalogo?categoria=estimuladores&amp;max=25&amp;pagina=2"'),"Budget retained in pagination");
+  const secondBudgetPage=await rendered("/pt/catalogo?categoria=estimuladores&max=25&pagina=2");
+  assert.ok(secondBudgetPage.includes('href="/pt/catalogo?categoria=estimuladores&amp;max=25"'),"Budget retained on previous page");
   const groups=new Set(products.map(p=>p.categories[0]));
   const budgetRow=(html,slug)=>html.split('data-budget-category="'+slug+'">')[1]?.split("</tr>")[0]??"";
-  const budgetValues=(html,slug)=>[...budgetRow(html,slug).matchAll(/<td>(\d+)<\/td>/g)].map(m=>Number(m[1]));
+  const budgetValues=(html,slug)=>[...budgetRow(html,slug).matchAll(/data-budget-count="(\d+)"/g)].map(m=>Number(m[1]));
   assert.ok(guide.indexOf('id="precos"')<guide.indexOf("Começa por uma diferença que importe"),"Price answers before editorial details");
   assert.equal((guide.match(/data-price-category=/g)||[]).length,groups.size);
   assert.ok((await rendered("/pt/inicio")).includes('href="'+guidePath+'#precos"'));
@@ -135,11 +139,26 @@ try{
   assert.ok(!after.includes('href="/pt/produto/'+second.id+'"'));
   assert.ok((await rendered(guidePath)).includes('data-count="3" data-median-cents="1500"'));
   const category=first.categories[0];
+  const budgetUrl=limit=>"/pt/catalogo?categoria="+category+"&max="+limit;
+  const productIds=async path=>{
+   const html=await rendered(path);
+   const ids=new Set([...html.matchAll(/href="\/pt\/produto\/(\d+(?:-\d+)?)"/g)].map(m=>m[1]));
+   assert.ok(html.includes('name="robots" content="noindex, follow"'),"Filtered URL must not be indexed");
+   return [...ids].sort();
+  };
   const budgetFixture=[{...first,price:25},{...next,price:50},{...fourth,price:100},{...out,price:1,inStock:false},{...noPrice,price:null}];
   await swap(budgetFixture);
-  assert.deepEqual(budgetValues(await rendered(guidePath),category),[1,2,3],"Inclusive thresholds exclude unavailable or unpriced products");
+  const budgetGuide=await rendered(guidePath);
+  assert.deepEqual(budgetValues(budgetGuide,category),[1,2,3],"Inclusive thresholds exclude unavailable or unpriced products");
+  for(const [limit,expected] of [[25,[first.id]],[50,[first.id,next.id]],[100,[first.id,next.id,fourth.id]]]){
+   assert.ok(budgetGuide.includes('href="'+budgetUrl(limit).replace("&","&amp;")+'"'),"Budget link missing");
+   assert.deepEqual(await productIds(budgetUrl(limit)),expected.sort(),"Budget page follows same selection");
+  }
+  assert.equal((await fetch(base+budgetUrl(25)+"&pagina=2")).status,404,"Out of range filtered page");
+  assert.ok((await rendered("/pt/categoria/"+category)).includes('href="'+budgetUrl(25).replace("&","&amp;")+'"'));
   await swap(budgetFixture.map(p=>({...p,price:p.price===100?100.01:p.price})));
   assert.deepEqual(budgetValues(await rendered(guidePath),category),[1,2,2],"Above a budget is excluded");
+  assert.deepEqual(await productIds(budgetUrl(100)),[first.id,next.id].sort());
   assert.equal((await fetch(base+"/pt/produto/"+second.id)).status,404);
   await swap([first]);
   assert.ok(!(await rendered(productPath)).includes("data-price-item="),"Do not compare a product to itself");
