@@ -29,8 +29,10 @@ export function explicitRoute(path:string):{path:string;prefix:string;language:L
 export function resolveLocale(path:string,country:string|null,enabled:boolean):LocaleContext{
  const explicit=explicitRoute(path);
  if(explicit)return {language:explicit.language,prefix:explicit.prefix,geo:enabled};
- if(enabled&&publicDocument(path)&&path!=="/guias"&&path!=="/categoria/vitalidade-sexual")
-    return {language:countryLanguage(country),prefix:"",geo:true};
+ if(path==="/"){
+    const language=enabled?countryLanguage(country):"pt-PT";
+    return {language,prefix:language==="pt-PT"?"pt":language,geo:enabled};
+ }
  return {language:"pt-PT",prefix:"",geo:enabled};
 }
 export function localizedHref(prefix:string,path:string):string{
@@ -39,9 +41,14 @@ export function localizedHref(prefix:string,path:string):string{
  if(pathname==="/guias"||pathname==="/categoria/vitalidade-sexual"||!publicDocument(pathname))return path;
  return "/"+prefix+(pathname==="/"?"/inicio"+path.slice(1):path);
 }
+// Historical unprefixed commercial documents are retired to a stable PT URL.
+// This excludes the adaptive home, Portuguese guides, preview category and unknown paths.
+export function retiredAliasTarget(path:string):string|null{
+ return path!=="/"&&(seoLocalizedPath(path)||seoProductPath(path))?"/pt"+path:null;
+}
 // Explicit, stable language versions are indexed only for translated
-// editorial pages and current approved product text. Adaptive routes point to the
-// explicit language they serve. Portuguese is also the default destination.
+// editorial pages and current approved product text. The adaptive home points to
+// the explicit language it serves. Portuguese is also the default destination.
 export function seoProductPath(path:string):boolean{
  return /^\/produto\/[0-9]+(?:-[0-9]+)?$/.test(path.split("?")[0]??"");
 }

@@ -50,11 +50,12 @@ try{
  assert.ok(ready,logs);
  for(const [country,lang] of [["PT","pt-PT"],["ES","es"],["FR","fr"],["DE","de"],["GB","en"],["BR","en"],["ZZ","en"]]){
   const route="/"+(lang==="pt-PT"?"pt":lang);
-  await page("/",country,lang,route+"/inicio");
-  const catalog=await page("/catalogo",country,lang,route+"/catalogo");
+  const home=await page("/",country,lang,route+"/inicio");
+  assert.ok(home.includes('href="'+route+'/catalogo"'),"Adaptive homepage links to its explicit language");
+  const catalog=await page(route+"/catalogo",country,lang,route+"/catalogo");
   const p=data.products[0],expected=textFor(p,lang);
   assert.ok(catalog.includes(expected.name),"localized catalogue "+lang);
-  const detail=await page("/produto/"+p.id,country,lang,route+"/produto/"+p.id);
+  const detail=await page(route+"/produto/"+p.id,country,lang,route+"/produto/"+p.id);
   assert.ok(detail.includes('<h1 lang="'+lang+'">'+expected.name+'</h1>'),"localized product title "+lang);
   assert.ok(detail.includes('<p lang="'+lang+'">'+expected.description+'</p>'),"localized description "+lang);
   assert.ok(detail.includes(p.affiliateUrl.replaceAll("&","&amp;")),"unchanged merchant URL "+lang);
@@ -65,8 +66,16 @@ try{
   assert.equal(item.description,expected.description);
   for(const key of ["affiliateUrl","image","price","currency","inStock","brand","categories","subcategories"])assert.deepEqual(item[key],p[key],key+" untouched");
   const q=encodeURIComponent(expected.name);
-  const filtered=await page("/catalogo?q="+q,country,lang,route+"/catalogo");
+  const filtered=await page(route+"/catalogo?q="+q,country,lang,route+"/catalogo");
   assert.ok(filtered.includes(expected.name),"localized server search "+lang);
+  for(const path of ["/catalogo?q=abc&max=50","/produto/"+p.id,"/categoria/"+p.categories[0],"/sobre","/afiliacao"]){
+   const retired=await fetch(base+path,{redirect:"manual",headers:{"x-sevelora-country":country}});
+   assert.equal(retired.status,308,"Permanent historical route: "+path);
+   assert.equal(new URL(retired.headers.get("location"),base).href,base+"/pt"+path);
+  }
+  const head=await fetch(base+"/catalogo",{method:"HEAD",redirect:"manual",headers:{"x-sevelora-country":country}});
+  assert.equal(head.status,308);assert.equal(new URL(head.headers.get("location"),base).pathname,"/pt/catalogo");
+  assert.equal(await head.text(),"");
  }
  const localeRows=[["pt","pt-PT","pt-PT"],["es","es","es-ES"],["fr","fr","fr"],["de","de","de"],["en","en","en"]];
  function alternates(html,path,allowed=localeRows){
@@ -140,7 +149,9 @@ try{
   assert.ok(!allUrls.has(origin+"/"+prefix+"/guias"));
   for(const p of data.products)assert.ok(allUrls.has(origin+"/"+prefix+"/produto/"+p.id),"Missing approved product URL");
  }
- alternates(await page(firstPath,"DE","de","/de"+firstPath),firstPath);
+ const firstAlias=await fetch(base+firstPath,{redirect:"manual",headers:{"x-sevelora-country":"DE"}});
+ assert.equal(firstAlias.status,308);assert.equal(new URL(firstAlias.headers.get("location"),base).pathname,"/pt"+firstPath);
+ alternates(await page("/pt"+firstPath,"DE","pt-PT","/pt"+firstPath),firstPath);
  console.log("INTERNATIONAL_APPROVED_SITEMAP=PASS urls="+allUrls.size);
  // Indexed Portuguese and Spanish landing pages must not share an identical title.
  const expectedTitles=[
@@ -190,8 +201,8 @@ try{
   assert.ok(invalid.includes('<h1 lang="pt-PT">'+first.name+'</h1>'));
  }
  alternates(await page("/pt"+firstPath,"DE","pt-PT","/pt"+firstPath),firstPath,localeRows.filter(x=>x[0]==="pt"));
- const adaptiveFallback=await page(firstPath,"DE","de","/pt"+firstPath,true);
- assert.ok(!/hreflang="/i.test(adaptiveFallback));
+ const retiredFallback=await fetch(base+firstPath,{redirect:"manual",headers:{"x-sevelora-country":"DE"}});
+ assert.equal(retiredFallback.status,308);assert.equal(new URL(retiredFallback.headers.get("location"),base).pathname,"/pt"+firstPath);
  console.log("INTERNATIONAL_STALE_TRANSLATION_EXCLUSION=PASS");
  await writeFile(overlayPath,JSON.stringify({...overlay,mode:"google-languageapp-candidates-v1",production_authorized:false}));
  const staged=await (await fetch(base+"/api/catalogo?lang=fr")).json();
