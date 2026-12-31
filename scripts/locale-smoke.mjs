@@ -109,6 +109,7 @@ try{
   if(prefix==="pt"){
    assert.ok(home.includes("<title>Sex shop online em Portugal – compara preços | Sevelora</title>"));
    assert.ok(home.includes('href="/guias/primeira-compra#precos">compara preços em euros por categoria</a>'));
+   assert.ok(home.includes('href="/pt/catalogo?max=50">artigos até 50 €</a>'));
   }
   alternates(home,"/");
   const cat="/"+prefix+"/catalogo",h=await page(cat,"PT",lang,cat);
