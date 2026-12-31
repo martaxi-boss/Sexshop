@@ -32,8 +32,8 @@ try{
       assert.equal(response.status,200,path);
       const html=await response.text();
       const canonical=html.match(/<link rel="canonical" href="([^"]+)"/)?.[1]?.replaceAll("&amp;","&");
-      assert.equal(canonical,origin+"/pt"+path,"Pagination needs its own canonical: "+path);
-      const ids=new Set([...html.matchAll(/href="\/produto\/(\d+(?:-\d+)?)"/g)].map(m=>m[1]));
+      assert.equal(canonical,origin+path,"Pagination needs its own canonical: "+path);
+      const ids=new Set([...html.matchAll(/href="\/pt\/produto\/(\d+(?:-\d+)?)"/g)].map(m=>m[1]));
       assert.ok(ids.size>0&&ids.size<=24,"Expected one nonempty page of at most 24 products: "+path);
       for(const id of ids){assert.ok(!seen.has(id),"Repeated product on separate pages: "+id);seen.add(id);}
       path=html.match(/<a\b[^>]*href="([^"]+)"[^>]*>Mostrar mais produtos/)?.[1]?.replaceAll("&amp;","&");
@@ -42,7 +42,7 @@ try{
     assert.deepEqual([...seen].sort(),expected.map(p=>p.id).sort(),"Products missing from plain HTML links: "+start);
     console.log("PAGINATION_CRAWL_PASS="+start+" pages="+pages.size+" products="+seen.size);
   }
-  await crawl("/catalogo",products);
+  await crawl("/pt/catalogo",products);
   const xml=await (await fetch(base+"/sitemap.xml")).text();
   const xmlUrls=[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
   const txtResponse=await fetch(base+"/sitemap.txt");
@@ -74,7 +74,7 @@ try{
   assert.ok(!robots.includes("Sitemap: "+origin+"/sitemap.xml"));
   console.log("SITEMAP_XML_TXT_PARITY=PASS urls="+txtUrls.length);
   for(const category of new Set(products.map(p=>p.categories[0])))
-    await crawl("/categoria/"+category,products.filter(p=>p.categories.includes(category)));
+    await crawl("/pt/categoria/"+category,products.filter(p=>p.categories.includes(category)));
   for(const path of ["/catalogo?pagina=999999","/categoria/estimuladores?pagina=999999"])
     assert.equal((await fetch(base+path)).status,404,"Out-of-range page must return 404");
   const filtered=await fetch(base+"/catalogo?categoria=estimuladores&pagina=2");
