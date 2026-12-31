@@ -1,11 +1,16 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isKnownPath } from "@/lib/known-paths";
-import {explicitRoute,resolveLocale,publicDocument} from "@/lib/sevelora-locale";
+import {explicitRoute,resolveLocale,publicDocument,retiredAliasTarget} from "@/lib/sevelora-locale";
 
 // A fresh nonce per request, sent as the Content-Security-Policy. Next reads the nonce from
 // the request's CSP header and puts it on its own scripts; the root layout reads x-nonce for
 // anything else that needs it (nuvui's ScrollArea, next/script).
 export function proxy(request: NextRequest) {
+  // Stable first-hop migration; never redirect an explicit language or an API.
+  const alias=retiredAliasTarget(request.nextUrl.pathname);
+  if(alias&&(request.method==="GET"||request.method==="HEAD")){
+    return new NextResponse(null,{status:308,headers:{Location:alias+request.nextUrl.search}});
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
 
