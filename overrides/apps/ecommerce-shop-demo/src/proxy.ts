@@ -9,7 +9,7 @@ export function proxy(request: NextRequest) {
   // Stable first-hop migration; never redirect an explicit language or an API.
   const alias=retiredAliasTarget(request.nextUrl.pathname);
   if(alias&&(request.method==="GET"||request.method==="HEAD")){
-    return new NextResponse(null,{status:308,headers:{Location:alias+request.nextUrl.search}});
+    return NextResponse.redirect(new URL(alias+request.nextUrl.search,request.url),308);
   }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
