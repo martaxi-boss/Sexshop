@@ -1,5 +1,5 @@
 "use client";
-import {useMemo,useRef,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import {defaultLocale,translate,localizedHref,type LocaleContext} from "@/lib/sevelora-locale";
 import {categories,subcategoryLabels} from "@/lib/sevelora-data";
 import {matchesCategory} from "@/lib/sevelora-products";
@@ -29,6 +29,7 @@ export default function Catalogue({catalog,totalProducts,counts,typeOptions,init
     return fullRequest.current;
   };
   const [query,setQuery]=useState(initialQuery);
+  const searchRef=useRef<HTMLInputElement>(null);
   const [category,setCategory]=useState(initialCategory);
   const [type,setType]=useState(initialType);
   const [sort,setSort]=useState("original");
@@ -59,7 +60,16 @@ export default function Catalogue({catalog,totalProducts,counts,typeOptions,init
   },[fullCatalog,catalog,category,type,query,sort,budget,locale.language]);
   const chooseCategory=(slug:string)=>{void loadAll().catch(()=>{});setCategory(slug);setType("");setLimit(pageSize);setOffset(0);};
   const chooseType=(slug:string)=>{void loadAll().catch(()=>{});setType(slug);setLimit(pageSize);setOffset(0);};
-  const updateQuery=(value:string)=>{void loadAll().catch(()=>{});setQuery(value);setLimit(pageSize);setOffset(0);};
+  const updateQuery=(value:string)=>{
+    if(searchRef.current&&searchRef.current.value!==value)searchRef.current.value=value;
+    void loadAll().catch(()=>{});setQuery(value);setLimit(pageSize);setOffset(0);
+  };
+  // Preserve native input typed before React attaches the interactive handlers.
+  // Read the latest DOM value instead of overwriting it during hydration.
+  useEffect(()=>{
+    const typed=searchRef.current?.value;
+    if(typed!==undefined&&typed!==query)updateQuery(typed);
+  });
   const chooseBudget=(value:string)=>{void loadAll().catch(()=>{});setBudget(parseBudget(value));setLimit(pageSize);setOffset(0);};
   const reset=()=>{updateQuery("");setCategory("todos");setType("");setBudget("");};
   return <div className="shell catalog-layout">
@@ -73,7 +83,7 @@ export default function Catalogue({catalog,totalProducts,counts,typeOptions,init
     </aside>
     <section className="catalog-content" aria-label={tr("Produtos do catálogo")}>
       {showHeading&&<div className="catalog-intro"><h1 id="catalog-title">{category==="todos"?tr("Todos os produtos"):tr(categories.find(c=>c.slug===category)?.name??"Categoria")}</h1><p>{tr("Pesquisa ou escolhe uma categoria para encontrares o que procuras.")}</p></div>}
-      <div className="catalog-toolbar"><label className="searchbox"><span aria-hidden="true">⌕</span><input type="text" inputMode="search" enterKeyHint="search" aria-label={tr("Pesquisar produtos")} placeholder={tr("Vibrador, sugador, massajador...")} value={query} onInput={e=>updateQuery(e.currentTarget.value)} onChange={e=>updateQuery(e.target.value)}/></label>{query&&<button type="button" className="catalog-clear-search" aria-label={tr("Limpar pesquisa")} onClick={()=>updateQuery("")}>{tr("Limpar pesquisa")}</button>}<label className="sortbox">{tr("Ordenar")} <select value={sort} onChange={e=>{void loadAll().catch(()=>{});setSort(e.target.value);setOffset(0);setLimit(pageSize);}}><option value="original">{tr("Ordem do catálogo")}</option><option value="az">{tr("Nome A–Z")}</option>{catalog.products.some(p=>p.price!==null)&&<option value="price">{tr("Menor preço")}</option>}</select></label></div>
+      <div className="catalog-toolbar"><label className="searchbox"><span aria-hidden="true">⌕</span><input type="text" inputMode="search" enterKeyHint="search" aria-label={tr("Pesquisar produtos")} placeholder={tr("Vibrador, sugador, massajador...")} ref={searchRef} defaultValue={initialQuery} onInput={e=>updateQuery(e.currentTarget.value)} onChange={e=>updateQuery(e.target.value)}/></label>{query&&<button type="button" className="catalog-clear-search" aria-label={tr("Limpar pesquisa")} onClick={()=>updateQuery("")}>{tr("Limpar pesquisa")}</button>}<label className="sortbox">{tr("Ordenar")} <select value={sort} onChange={e=>{void loadAll().catch(()=>{});setSort(e.target.value);setOffset(0);setLimit(pageSize);}}><option value="original">{tr("Ordem do catálogo")}</option><option value="az">{tr("Nome A–Z")}</option>{catalog.products.some(p=>p.price!==null)&&<option value="price">{tr("Menor preço")}</option>}</select></label></div>
       <div className="mobile-filters"><label>{tr("ESCOLHER CATEGORIA")} <select value={category} onChange={e=>chooseCategory(e.target.value)}><option value="todos">{tr("Todos os produtos")}</option><optgroup label={tr("Por tipo de produto")}>{choices.filter(c=>c.kind==="product").map(c=><option value={c.slug} key={c.slug}>{tr(c.name)}</option>)}</optgroup></select></label>{category!=="todos"&&typeChoices.length>1&&<label>{tr("TIPO DE PRODUTO")} <select value={type} onChange={e=>chooseType(e.target.value)}><option value="">{tr("Todos os tipos")}</option>{typeChoices.map(t=><option key={t.id} value={t.id}>{tr(t.label)} ({t.count})</option>)}</select></label>}</div>
       <div className="catalog-budget"><label className="sortbox">{budgetLabel} <select value={budget} onChange={e=>chooseBudget(e.target.value)}><option value="">{budgetAll}</option>{budgetOptions.map(limit=><option key={limit} value={limit}>{budgetTo} {limit} €</option>)}</select></label></div>
       {(query||category!=="todos"||type||budget)&&<div className="retail-filter-active"><span>{category==="todos"?tr("Pesquisa"):tr(categories.find(c=>c.slug===category)?.name||"Categoria")}{type&&" · "+tr(subcategoryLabels[type]||type)}{query&&" · "+query}{budget&&" · "+budgetTo+" "+budget+" €"}</span><button type="button" onClick={reset}>{tr("Limpar filtros ×")}</button></div>}
