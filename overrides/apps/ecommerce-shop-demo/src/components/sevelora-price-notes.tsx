@@ -1,5 +1,5 @@
 import { productCategories } from "@/lib/sevelora-data";
-import { priceRange, priceContext } from "@/lib/sevelora-prices";
+import { cents, priceRange, priceContext } from "@/lib/sevelora-prices";
 import { euro, type Product, type ProductCatalog } from "@/lib/sevelora-products";
 import { translate, type Language } from "@/lib/sevelora-locale";
 
@@ -34,7 +34,7 @@ export function PriceGuide({catalog}:{catalog:ProductCatalog}){
   <h2>Preços por categoria</h2><p>Aguardamos um catálogo atualizado para calcular os preços da seleção.</p>
  </section>;
  const date=new Intl.DateTimeFormat("pt-PT",{dateStyle:"long",timeZone:"Europe/Lisbon"}).format(new Date(catalog.updatedAt));
- return <section id="precos" className="selection-table">
+ return <><section id="precos" className="selection-table">
   <h2>Quanto custa uma primeira compra?</h2>
   <p>Para definires um orçamento, começa pela mediana. A mediana é o preço central quando ordenamos os artigos do mais barato ao mais caro. Se houver dois no centro, usamos a média dos dois, arredondada ao cêntimo.</p>
   <div className="price-scroll" role="region" aria-label="Preços por categoria em euros" tabIndex={0}><table>
@@ -53,5 +53,21 @@ export function PriceGuide({catalog}:{catalog:ProductCatalog}){
   <p>Cada ficha compara o artigo com a seleção do mesmo tipo, incluindo o próprio artigo, quando há pelo menos três opções. Nos restantes casos, usamos a categoria indicada. A mediana ajuda a situar o preço e não avalia a qualidade.</p>
   <p>Para citar estes dados, indica a data e usa a <a href="/guias/primeira-compra#precos">ligação direta à tabela da Sevelora</a>. Os valores acompanham a atualização diária do catálogo.</p>
   <p> <a href="/pt/afiliacao">Como é financiada a Sevelora</a></p>
- </section>;
+ </section>
+ <section id="orcamento" className="selection-table">
+  <h2>O que podes encontrar com 25 €, 50 € ou 100 €?</h2>
+  <p>Vê quantos artigos da seleção cabem em cada orçamento antes de escolher uma categoria. Os totais são cumulativos: um artigo até 25 € também conta nas colunas de 50 € e 100 €. Reserva parte do orçamento para os portes.</p>
+  <div className="price-scroll" role="region" aria-label="Artigos disponíveis por orçamento" tabIndex={0}><table>
+   <caption>Artigos em stock por orçamento, sem portes</caption>
+   <thead><tr><th scope="col">Categoria</th>{[25,50,100].map(limit=><th key={limit} scope="col">Até {limit} €</th>)}</tr></thead>
+   <tbody>{productCategories.map(c=>{
+    const values=catalog.products.filter(p=>p.categories.includes(c.slug)).flatMap(p=>{const value=cents(p);return value===null?[]:[value]});
+    const counts=[2500,5000,10000].map(limit=>values.filter(value=>value<=limit).length);
+    return <tr key={c.slug} data-budget-category={c.slug}>
+     <th scope="row"><a href={"/pt/categoria/"+c.slug}>{c.name}</a></th>
+     {counts.map((count,i)=><td key={i}>{count}</td>)}
+    </tr>;
+   })}</tbody>
+  </table></div>
+ </section></>;
 }

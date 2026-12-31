@@ -42,6 +42,9 @@ for(const engine of engines){
     if(path==='/guias/primeira-compra'){
      assert.equal(await page.locator('#precos tbody tr').count(),9);
      assert.equal(await page.locator('#precos a[href^="/pt/categoria/"]').count(),9);
+     assert.equal(await page.locator('#orcamento [data-budget-category]').count(),9);
+     assert.equal(await page.locator('#orcamento a[href^="/pt/categoria/"]').count(),9);
+     assert.ok(await page.locator('#orcamento table').isVisible(),"Budget comparison visible");
     }
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
     assert.ok(overflow<=2,engine+' '+profile.name+' '+path+' overflows by '+overflow);

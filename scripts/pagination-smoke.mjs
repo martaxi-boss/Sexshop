@@ -89,12 +89,16 @@ try{
   const guidePath="/guias/primeira-compra";
   const guide=await rendered(guidePath);
   const groups=new Set(products.map(p=>p.categories[0]));
+  const budgetRow=(html,slug)=>html.split('data-budget-category="'+slug+'">')[1]?.split("</tr>")[0]??"";
+  const budgetValues=(html,slug)=>[...budgetRow(html,slug).matchAll(/<td>(\d+)<\/td>/g)].map(m=>Number(m[1]));
+  assert.ok(guide.indexOf('id="precos"')<guide.indexOf("Começa por uma diferença que importe"),"Price answers before editorial details");
   assert.equal((guide.match(/data-price-category=/g)||[]).length,groups.size);
   assert.ok((await rendered("/pt/inicio")).includes('href="'+guidePath+'#precos"'));
   for(const category of groups){
     const group=products.filter(p=>p.categories[0]===category);
     const marker='data-price-category="'+category+'" data-count="'+group.length+'"';
     assert.ok(guide.includes(marker) && (await rendered("/pt/categoria/"+category)).includes(marker));
+    assert.deepEqual(budgetValues(guide,category),[group.length,group.length,group.length],"All fixture products cost 20 EUR");
     const item=group[0],detail=await rendered("/pt/produto/"+item.id);
     assert.ok(detail.includes('data-price-item="'+item.id+'" data-price-cents="2000" data-median-cents="2000"'));
     assert.ok(detail.includes('href="/pt/categoria/'+category+'"'));
@@ -130,11 +134,18 @@ try{
   assert.ok(after.includes('data-median-cents="1500"')&&after.includes('href="/pt/produto/'+next.id+'"'));
   assert.ok(!after.includes('href="/pt/produto/'+second.id+'"'));
   assert.ok((await rendered(guidePath)).includes('data-count="3" data-median-cents="1500"'));
+  const category=first.categories[0];
+  const budgetFixture=[{...first,price:25},{...next,price:50},{...fourth,price:100},{...out,price:1,inStock:false},{...noPrice,price:null}];
+  await swap(budgetFixture);
+  assert.deepEqual(budgetValues(await rendered(guidePath),category),[1,2,3],"Inclusive thresholds exclude unavailable or unpriced products");
+  await swap(budgetFixture.map(p=>({...p,price:p.price===100?100.01:p.price})));
+  assert.deepEqual(budgetValues(await rendered(guidePath),category),[1,2,2],"Above a budget is excluded");
   assert.equal((await fetch(base+"/pt/produto/"+second.id)).status,404);
   await swap([first]);
   assert.ok(!(await rendered(productPath)).includes("data-price-item="),"Do not compare a product to itself");
   await swap([]);
-  assert.ok(!(await rendered(guidePath)).includes("data-price-category="),"No stale price table");
+  const emptyGuide=await rendered(guidePath);
+  assert.ok(!emptyGuide.includes("data-price-category=")&&!emptyGuide.includes("data-budget-category="),"No stale price or budget table");
   console.log("SELECTION_PRICE_AND_REPLENISHMENT=PASS categories="+groups.size);
 }finally{
   server.kill("SIGTERM");
